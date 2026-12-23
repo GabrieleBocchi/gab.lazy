@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>neteye-platform/repo-commons"],
+  "customManagers": [
+    {
+      "description": "Neovim plugins pinned to a release tag",
+      "customType": "regex",
+      "managerFilePatterns": ["lua/gab/versions.lua"],
+      "matchStrings": [
+        "\\[\"(?<depName>[^\"]+)\"\\] = \\{ tag = \"(?<currentValue>[^\"]+)\", commit = \"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "description": "Neovim plugins pinned to the head of a branch",
+      "customType": "regex",
+      "managerFilePatterns": ["lua/gab/versions.lua"],
+      "matchStrings": [
+        "\\[\"(?<depName>[^\"]+)\"\\] = \\{ branch = \"(?<currentValue>[^\"]+)\", commit = \"(?<currentDigest>[0-9a-f]{40})\""
+      ],
+      "packageNameTemplate": "https://github.com/{{{depName}}}",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "description": "Mason packages",
+      "customType": "regex",
+      "managerFilePatterns": ["lua/gab/versions.lua"],
+      "matchStrings": [
+        "\\[\"(?<depName>[^\"]+)\"\\] = \\{ datasource = \"(?<datasource>[^\"]+)\", package = \"(?<packageName>[^\"]+)\", version = \"(?<currentValue>[^\"]+)\"(?:, versioning = \"(?<versioning>[^\"]+)\")?"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}loose{{/if}}"
+    },
+    {
+      "description": "Mason registry",
+      "customType": "regex",
+      "managerFilePatterns": ["lua/gab/versions.lua"],
+      "matchStrings": ["mason_registry = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "mason-org/mason-registry",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})-"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Update plugins and Mason packages together once a week, so the tests check them as one set",
+      "matchFileNames": ["lua/gab/versions.lua"],
+      "groupName": "neovim pins",
+      "schedule": ["* 0-3 * * 1"]
+    }
+  ]
+}

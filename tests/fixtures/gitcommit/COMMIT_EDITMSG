@@ -1,0 +1,19 @@
+feat: add fixture
+
+# Please enter the commit message for your changes. Lines starting
+# with '#' will be ignored, and an empty message aborts the commit.
+#
+# On branch main
+# Changes to be committed:
+#	modified:   main.py
+#
+# ------------------------ >8 ------------------------
+# Do not modify or remove the line above.
+# Everything below it will be ignored.
+diff --git a/main.py b/main.py
+index 3b18e51..a042389 100644
+--- a/main.py
++++ b/main.py
+@@ -1 +1,2 @@
+ import os
++print(os.getcwd())

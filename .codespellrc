@@ -1,0 +1,3 @@
+[codespell]
+# noice is the noice.nvim plugin.
+ignore-words-list = noice
