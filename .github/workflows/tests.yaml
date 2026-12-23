@@ -1,0 +1,70 @@
+name: Tests
+
+on:
+  pull_request:
+    branches:
+      - "**"
+
+permissions:
+  contents: read
+
+env:
+  # renovate: datasource=github-releases depName=neovim/neovim
+  NVIM_VERSION: "v0.13.0"
+  # renovate: datasource=github-releases depName=jesseduffield/lazygit
+  LAZYGIT_VERSION: "v0.68.0"
+  # renovate: datasource=github-releases depName=hashicorp/terraform
+  TERRAFORM_VERSION: "v1.17.3"
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Neovim
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/nvim.tar.gz \
+            "https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}/nvim-linux-x86_64.tar.gz"
+          sudo tar -xzf /tmp/nvim.tar.gz -C /opt
+          echo "/opt/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      # The requirements of README.md that the runner image does not have already.
+      - name: Install the tools that Mason does not provide
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fd-find fzf python3-rpm ripgrep wl-clipboard
+          curl -fsSL -o /tmp/lazygit.tar.gz \
+            "https://github.com/jesseduffield/lazygit/releases/download/${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION#v}_linux_x86_64.tar.gz"
+          sudo tar -xzf /tmp/lazygit.tar.gz -C /usr/local/bin lazygit
+          curl -fsSL -o /tmp/terraform.zip \
+            "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION#v}/terraform_${TERRAFORM_VERSION#v}_linux_amd64.zip"
+          sudo unzip -o -q /tmp/terraform.zip terraform -d /usr/local/bin
+          rustup component add rust-analyzer
+          # rpm-spec-language-server 0.0.2 reads spec.md from the rpm package, else from rpm master, where
+          # it is now a stub that crashes the server. Fixed upstream after 0.0.2: remove on the next release.
+          mkdir -p .tests/cache/rpm
+          curl -fsSL -o .tests/cache/rpm/spec.md \
+            "https://raw.githubusercontent.com/rpm-software-management/rpm/rpm-6.0.1-release/docs/manual/spec.md"
+
+      # Plugins, Mason packages and parsers depend only on the pins and on the Neovim version.
+      - name: Cache plugins, Mason packages and parsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tests/data
+          key: nvim-${{ env.NVIM_VERSION }}-${{ hashFiles('lua/gab/versions.lua') }}
+
+      # The runner has no terminal and no display: the health checks need TERM, and Neovim
+      # selects wl-copy only when WAYLAND_DISPLAY is set.
+      - name: Run tests
+        env:
+          TERM: xterm-256color
+          WAYLAND_DISPLAY: wayland-0
+        run: scripts/test

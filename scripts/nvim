@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs Neovim with this repository as config. Plugins, Mason packages and state go under .tests/,
+# so the run does not touch the Neovim of the user.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+base="$root/.tests"
+
+mkdir -p "$base/config"
+ln -sfn "$root" "$base/config/nvim"
+
+export XDG_CONFIG_HOME="$base/config"
+export XDG_DATA_HOME="$base/data"
+export XDG_STATE_HOME="$base/state"
+export XDG_CACHE_HOME="$base/cache"
+unset NVIM_APPNAME
+
+exec nvim "$@"
