@@ -15,17 +15,15 @@ local accepted = {
   { "mason/.*%[Languages%]", "javac: not available", "no pinned package needs Java" },
   { "mason/.*%[Languages%]", "julia: not available", "no pinned package needs Julia" },
   { "neotest%-golang/Requirements", "No go.mod file found", "the test cwd is not a Go module" },
-  -- Prefix maps that wait for an optional suffix, by design.
   { "which%-key/.*", "In mode `n`, <gc> overlaps with ", "gc and gcc are default mappings of Neovim" },
   { "which%-key/.*", "<gs%a> overlaps with <gs%a[ln]>", "mini.surround: suffixes l and n search last and next" },
   { "which%-key/.*", "In mode `[xo]`, <[ai]> overlaps with ", "mini.ai: a and i take the textobject id" },
-  -- snacks.image needs terminal graphics, which tmux blocks without allow-passthrough.
-  { "snacks/Snacks.image", "", "snacks.image is disabled" },
+  { "snacks/Snacks.image", "", "snacks.image is disabled: the section lists the tools of a feature that is off" },
 }
 
--- The AI CLIs come from the dotfiles. CI does not install them, because it does not test them.
 if vim.env.CI then
   vim.list_extend(accepted, {
+    { "vim%.provider/Clipboard.*", "No clipboard tool found", "the runner has no display" },
     { "sidekick/Sidekick AI CLI Tools", "`claude` is not installed", "CI has no AI CLI" },
     { "sidekick/Sidekick AI CLI Tools", "`opencode` is not installed", "CI has no AI CLI" },
   })

@@ -2,25 +2,30 @@ local M = {}
 
 M.versions = require("gab.versions")
 
--- Mason packages that the config asked for in this session, for `scripts/pin` and the tests.
----@type table<string, true>
+-- Mason packages that the config asks for, even in a dry run: scripts/pin reads them.
 M.requested = {}
 
--- Number of `mason_ensure` calls still running, so a headless sync can wait for them.
+-- sync() waits until busy is 0, then fails when ok is false.
 M.busy = 0
 
 local function notify(msg, level)
   vim.schedule(function()
+    -- Headless, as in sync(), nothing shows the notifications.
+    if #vim.api.nvim_list_uis() == 0 and (level or 0) >= vim.log.levels.WARN then
+      io.stderr:write(msg .. "\n")
+    end
     vim.notify(msg, level or vim.log.levels.INFO, { title = "Pins" })
   end)
 end
 
----@param repo string
 function M.url(repo)
   return "https://github.com/" .. repo .. ".git"
 end
 
--- Clones lazy.nvim at its pinned commit, so not even the plugin manager follows a branch.
+function M.repo_of(url)
+  return url:match("^https://github%.com/(.-)%.git$") or url:match("^https://github%.com/(.-)/?$")
+end
+
 function M.bootstrap()
   local pin = M.versions.plugins["folke/lazy.nvim"]
   local path = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
@@ -31,16 +36,22 @@ function M.bootstrap()
     end
     if vim.v.shell_error ~= 0 then
       vim.fn.delete(path, "rf")
-      vim.api.nvim_echo({ { "Failed to clone lazy.nvim:\n", "ErrorMsg" }, { out, "WarningMsg" } }, true, {})
+      vim.api.nvim_echo({
+        { "Failed to clone lazy.nvim:\n", "ErrorMsg" },
+        { out, "WarningMsg" },
+        { "\nPress any key to exit..." },
+      }, true, {})
+      if #vim.api.nvim_list_uis() > 0 then
+        vim.fn.getchar()
+      end
       os.exit(1)
     end
   end
   vim.opt.rtp:prepend(path)
 end
 
--- Spec fragments that set the pinned commit. They come last in the spec, so they win over the
--- `version` and `branch` of LazyVim, and they are optional: a pin alone does not add a plugin.
----@return LazyPluginSpec[]
+-- Last in the spec, so they win over the version and branch of LazyVim. Optional: a pin alone does not
+-- add a plugin.
 function M.spec()
   local specs = {}
   for repo, pin in pairs(M.versions.plugins) do
@@ -57,17 +68,37 @@ function M.spec()
   return specs
 end
 
----@param pkg Package
----@param version string
----@param cb fun(ok: boolean)
 local function install(pkg, version, cb)
   if pkg:is_installing() then
-    pkg:once("install:success", function()
-      cb(true)
-    end)
-    pkg:once("install:failed", function()
-      cb(false)
-    end)
+    local fired = false
+    local function once(ok)
+      if fired then
+        return
+      end
+      fired = true
+      -- Another caller installed a different version.
+      if ok and pkg:get_installed_version() ~= version then
+        local started, err = pcall(install, pkg, version, cb)
+        if not started then
+          notify(("Failed to install `%s@%s`: %s"):format(pkg.name, version, err), vim.log.levels.ERROR)
+          cb(false)
+        end
+      else
+        cb(ok)
+      end
+    end
+    pkg:once(
+      "install:success",
+      vim.schedule_wrap(function()
+        once(true)
+      end)
+    )
+    pkg:once(
+      "install:failed",
+      vim.schedule_wrap(function()
+        once(false)
+      end)
+    )
     return
   end
   notify(("Installing `%s@%s`"):format(pkg.name, version))
@@ -79,10 +110,26 @@ local function install(pkg, version, cb)
   end)
 end
 
--- Installs Mason packages at their pinned version, and reinstalls them when the pin changes.
--- A package without a pin is not installed: `scripts/pin` adds it.
----@param names string[]
----@param cb? fun(ok: boolean)
+-- A Python upgrade breaks the venvs of the pypi packages, which link the system python3.
+local function venv_ok(pkg)
+  local venv = pkg:get_install_path() .. "/venv"
+  local cfg = vim.uv.fs_stat(venv .. "/pyvenv.cfg") and vim.fn.readfile(venv .. "/pyvenv.cfg") or {}
+  local version, executable
+  for _, line in ipairs(cfg) do
+    version = version or line:match("^version%s*=%s*(%d+%.%d+)")
+    executable = executable or line:match("^executable%s*=%s*(.-)%s*$")
+  end
+  if not version then
+    return true
+  end
+  if executable and not vim.uv.fs_stat(executable) then
+    return false
+  end
+  local python = vim.uv.fs_realpath(venv .. "/bin/python3")
+  local found = python and vim.fs.basename(python):match("^python(%d+%.%d+)$")
+  return python ~= nil and (not found or found == version)
+end
+
 function M.mason_ensure(names, cb)
   for _, name in ipairs(names) do
     M.requested[name] = true
@@ -92,8 +139,17 @@ function M.mason_ensure(names, cb)
   end
   cb = cb and vim.schedule_wrap(cb) or function() end
   M.busy = M.busy + 1
+  -- The registry has the pinned source only after the setup of mason.nvim.
+  require("lazy").load({ plugins = { "mason.nvim" } })
   local mr = require("mason-registry")
-  mr.refresh(function()
+  mr.refresh(vim.schedule_wrap(function(refreshed, result)
+    if not refreshed then
+      local reason = type(result) == "table" and table.concat(vim.tbl_map(tostring, result), "; ") or tostring(result)
+      notify("Failed to refresh the Mason registry: " .. reason, vim.log.levels.ERROR)
+      M.busy = M.busy - 1
+      M.ok = false
+      return cb(false)
+    end
     local pending, all_ok = 1, true
     local function done(ok)
       all_ok = all_ok and ok
@@ -113,19 +169,19 @@ function M.mason_ensure(names, cb)
       elseif not found then
         notify(("Mason package `%s` is not in the registry"):format(name), vim.log.levels.ERROR)
         all_ok = false
-      elseif pkg:get_installed_version() ~= pin.version then
+      elseif pkg:get_installed_version() ~= pin.version or not venv_ok(pkg) then
         pending = pending + 1
-        install(pkg, pin.version, done)
+        local started, err = pcall(install, pkg, pin.version, done)
+        if not started then
+          notify(("Failed to install `%s@%s`: %s"):format(name, pin.version, err), vim.log.levels.ERROR)
+          done(false)
+        end
       end
     end
     done(true)
-  end)
+  end))
 end
 
--- Makes `setup()` of a mason-* bridge install its `ensure_installed` at the pinned versions,
--- instead of letting the bridge install the latest ones.
----@param module string
----@param mapping fun(): table<string, string> bridge name to Mason package name
 function M.wrap_setup(module, mapping)
   local mod = require(module)
   local setup = mod.setup
@@ -140,43 +196,171 @@ function M.wrap_setup(module, mapping)
   end
 end
 
--- Installs everything at the pinned versions and waits: plugins, Mason packages and treesitter parsers.
--- For headless runs: `nvim --headless "+lua require('gab.pins').sync()"`. It exits with 1 on failure.
-function M.sync()
-  local timeout = 30 * 60 * 1000
-  require("lazy").sync({ wait = true, show = false })
-  require("lazy").load({ plugins = { "mason.nvim", "nvim-lspconfig", "nvim-dap" } })
-  local ok = vim.wait(timeout, function()
-    return M.busy == 0
-  end, 200)
-  ok = ok and M.ok ~= false
+function M.run(fn)
+  local ok = xpcall(fn, function(err)
+    io.stderr:write(debug.traceback(tostring(err), 2) .. "\n")
+  end)
+  if not ok then
+    vim.cmd("cquit 1")
+  end
+end
 
-  -- Packages that lost their pin, e.g. after an extra was removed.
-  for _, pkg in ipairs(require("mason-registry").get_installed_packages()) do
-    if not M.versions.mason[pkg.name] then
-      pkg:uninstall()
+local function commits()
+  local Git = require("lazy.manage.git")
+  local ret = {}
+  for name, plugin in pairs(require("lazy.core.config").plugins) do
+    local info = Git.info(plugin.dir)
+    ret[name] = info and info.commit
+  end
+  return ret
+end
+
+local function wait(cond, minutes)
+  return vim.wait((minutes or 30) * 60 * 1000, cond, 200)
+end
+
+local function sync_plugins()
+  local before = commits()
+  -- sync_treesitter installs the parsers after the restart: the build of nvim-treesitter would race with it.
+  -- LazyVim is nil when its first clone failed: lazy.sync installs it, and the restart loads it.
+  local ts = _G.LazyVim and LazyVim.treesitter
+  local build = ts and ts.build
+  if ts then
+    ts.build = function() end
+  end
+  require("lazy").sync({ wait = true, show = false })
+  if ts then
+    ts.build = build
+  end
+  for name, plugin in pairs(require("lazy.core.config").plugins) do
+    for _, task in ipairs(plugin._.tasks or {}) do
+      if task.name ~= "fetch" and task:has_errors() then
+        error(("The %s of the plugin `%s` failed: see the lazy.nvim log above"):format(task.name, name), 0)
+      end
     end
   end
-
-  local done, ts_ok = false, false
-  LazyVim.treesitter.ensure_treesitter_cli(function(cli_ok)
-    if not cli_ok then
-      done = true
-      return
+  local after = commits()
+  if not vim.deep_equal(before, after) then
+    return true
+  end
+  -- A failed fetch is fine when the plugin is at its pin already, for example offline.
+  for name, plugin in pairs(require("lazy.core.config").plugins) do
+    local pin = M.versions.plugins[M.repo_of(plugin.url or "") or ""]
+    if not after[name] or (pin and after[name] ~= pin.commit) then
+      error(("The plugin `%s` is not at its pin: see the lazy.nvim log above"):format(name), 0)
     end
-    local TS = require("nvim-treesitter")
-    TS.install(LazyVim.opts("nvim-treesitter").ensure_installed or {}, { summary = true }):await(function(err)
-      TS.update(nil, { summary = true }):await(function(err2)
-        ts_ok = not err and not err2
-        done = true
-      end)
-    end)
-  end)
-  ok = vim.wait(timeout, function()
-    return done
-  end, 200) and ts_ok and ok
+  end
+  return false
+end
 
-  vim.cmd(ok and "qall!" or "cquit 1")
+-- An updated plugin can change the spec that this process has loaded already.
+local function restart()
+  if vim.g.gab_pins_restarted then
+    error("The plugins changed again after the restart", 0)
+  end
+  wait(function()
+    return M.busy == 0
+  end)
+  local code, signal
+  local args = vim.list_extend(vim.list_slice(vim.v.argv, 2), { "--cmd", "let g:gab_pins_restarted = 1" })
+  local handle, err = vim.uv.spawn(vim.v.progpath, { args = args, stdio = { 0, 1, 2 } }, function(c, s)
+    code, signal = c, s
+  end)
+  if not handle then
+    error("Failed to restart Neovim: " .. tostring(err), 0)
+  end
+  if not wait(function()
+    return code ~= nil
+  end, 120) then
+    handle:kill("sigterm")
+    error("The restarted Neovim did not finish", 0)
+  end
+  vim.cmd(code == 0 and signal == 0 and "qall!" or "cquit 1")
+end
+
+-- Mason cannot uninstall a package that the registry dropped: remove it and its dangling links.
+local function remove_unknown(name)
+  local root = vim.env.MASON
+  vim.fn.delete(root .. "/packages/" .. name, "rf")
+  for _, sub in ipairs({ "bin", "share", "opt" }) do
+    local dir = root .. "/" .. sub
+    if vim.uv.fs_stat(dir) then
+      for path, type in vim.fs.dir(dir, { depth = 10 }) do
+        local full = dir .. "/" .. path
+        if type == "link" and not vim.uv.fs_stat(full) then
+          os.remove(full)
+        end
+      end
+    end
+  end
+  notify(("Removed `%s`: it is not in the registry"):format(name), vim.log.levels.WARN)
+end
+
+local function sync_mason()
+  require("lazy").load({ plugins = { "mason.nvim", "nvim-lspconfig", "nvim-dap" } })
+  local function idle()
+    return M.busy == 0
+  end
+  wait(idle)
+  -- Checks every package again: the plugins can be loaded already, and an early failure can be over.
+  M.ok = nil
+  M.mason_ensure(vim.tbl_keys(M.requested))
+  local ok = wait(idle) and M.ok ~= false
+  local mr = require("mason-registry")
+  -- Without a loaded registry every package looks unknown: keep them all.
+  if not ok or #mr.get_all_package_names() == 0 then
+    return false
+  end
+  local pending = 0
+  for _, name in ipairs(mr.get_installed_package_names()) do
+    local found, pkg = pcall(mr.get_package, name)
+    if not found then
+      remove_unknown(name)
+    elseif not M.versions.mason[name] then
+      pending = pending + 1
+      pkg:uninstall({}, function(success)
+        ok = ok and success
+        pending = pending - 1
+      end)
+    end
+  end
+  return wait(function()
+    return pending == 0
+  end) and ok
+end
+
+local function sync_treesitter()
+  local cli_ok
+  LazyVim.treesitter.ensure_treesitter_cli(function(ok)
+    cli_ok = ok
+  end)
+  if not wait(function()
+    return cli_ok ~= nil
+  end) or not cli_ok then
+    return false
+  end
+  local TS = require("nvim-treesitter")
+  local timeout = 30 * 60 * 1000
+  local ok, installed = TS.install(LazyVim.opts("nvim-treesitter").ensure_installed or {}, { summary = true })
+    :pwait(timeout)
+  local ok2, updated = TS.update(nil, { summary = true }):pwait(timeout)
+  for _, err in ipairs({ not ok and installed, not ok2 and updated }) do
+    if err then
+      io.stderr:write(tostring(err) .. "\n")
+    end
+  end
+  return ok and installed == true and ok2 and updated == true
+end
+
+function M.sync()
+  M.run(function()
+    if sync_plugins() then
+      return restart()
+    end
+    local ok = sync_mason()
+    ok = sync_treesitter() and ok
+    vim.cmd(ok and "qall!" or "cquit 1")
+  end)
 end
 
 return M

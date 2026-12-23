@@ -7,12 +7,12 @@ return {
     optional = true,
     dependencies = { "marilari88/neotest-vitest" },
     opts = function(_, opts)
+      -- The php extra adds it as a list entry, which `false` cannot remove.
       for i = #opts.adapters, 1, -1 do
         if opts.adapters[i] == "neotest-pest" then
           table.remove(opts.adapters, i)
         end
       end
-      -- Active only in projects with vitest in package.json.
       opts.adapters["neotest-vitest"] = {}
 
       local go = opts.adapters["neotest-golang"]
@@ -21,7 +21,7 @@ return {
       go.runner = "gotestsum"
 
       local php = opts.adapters["neotest-phpunit"]
-      -- The defaults treat any folder with a .gitignore as a root and scan vendor/.
+      -- The defaults treat any folder with a .gitignore as a root, and scan vendor/.
       php.root_files = { "phpunit.xml", "phpunit.xml.dist" }
       php.filter_dirs = { ".git", "node_modules", "vendor" }
       php.dap = { type = "php", request = "launch", name = "Listen for Xdebug", port = 9003 }

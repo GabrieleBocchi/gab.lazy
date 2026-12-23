@@ -6,11 +6,7 @@ local T = MiniTest.new_set({
   hooks = {
     pre_once = function()
       child.setup()
-      child.lua([[
-        _G.repo_of = function(url)
-          return url:match("^https://github%.com/(.-)%.git$") or url:match("^https://github%.com/(.-)/?$")
-        end
-      ]])
+      child.lua("_G.repo_of = require('gab.pins').repo_of")
     end,
     post_once = child.stop,
   },
@@ -67,7 +63,6 @@ T["every requested Mason package has a pin and the pinned version"] = function()
   h.wait(child, "require('gab.pins').busy == 0", 60000)
   eq(
     child.lua_get([[vim.iter(vim.tbl_keys(require("gab.pins").requested)):filter(function(name)
-      if name == "tree-sitter-cli" then return false end
       local pin = require("gab.versions").mason[name]
       return not pin or require("mason-registry").get_package(name):get_installed_version() ~= pin.version
     end):totable()]]),
@@ -79,13 +74,37 @@ T["every Mason pin is requested"] = function()
   child.lua([[require("lazy").load({ plugins = { "mason.nvim", "nvim-lspconfig", "nvim-dap" } })]])
   eq(
     child.lua_get([[vim.tbl_filter(function(name)
-      return name ~= "tree-sitter-cli" and not require("gab.pins").requested[name]
+      return not require("gab.pins").requested[name]
     end, vim.tbl_keys(require("gab.versions").mason))]]),
     {}
   )
 end
 
--- Renovate finds the pins with the regexes of renovate.json, which need one entry per line.
+T["every parser is installed"] = function()
+  eq(
+    child.lua_get([[vim.tbl_filter(function(lang)
+      return not vim.list_contains(require("nvim-treesitter").get_installed(), lang)
+    end, LazyVim.opts("nvim-treesitter").ensure_installed)]]),
+    {}
+  )
+end
+
+T["every Mason package has its executables"] = function()
+  child.lua([[require("lazy").load({ plugins = { "mason.nvim" } })]])
+  eq(
+    child.lua_get([[vim.iter(require("mason-registry").get_installed_packages()):fold({}, function(acc, pkg)
+      local receipt = pkg:get_receipt():or_else(nil)
+      for bin in pairs(receipt and receipt.links.bin or {}) do
+        if vim.fn.executable(vim.env.MASON .. "/bin/" .. bin) == 0 then
+          acc[#acc + 1] = pkg.name .. ": " .. bin
+        end
+      end
+      return acc
+    end)]]),
+    {}
+  )
+end
+
 T["versions.lua has one entry per line in the format of renovate.json"] = function()
   local versions = dofile(h.root .. "/lua/gab/versions.lua")
   local text = table.concat(vim.fn.readfile(h.root .. "/lua/gab/versions.lua"), "\n")

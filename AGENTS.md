@@ -26,6 +26,7 @@ repository; README.md is for people.
 ```sh
 scripts/test             # install the pins, then run all the tests
 scripts/test --no-sync   # tests only, when .tests/ is installed
+scripts/test --no-sync tests/test_pickers.lua   # one test file
 scripts/pin              # after a change to plugins, extras or Mason tools
 scripts/nvim             # manual checks in the isolated environment
 prek run --all-files     # pre-commit hooks, as CI runs them
@@ -58,6 +59,18 @@ Never run plugins or Mason against the user's `~/.local/share/nvim`: use
   (GabrieleBocchi/.dotfiles, `home/.chezmoidata/system.yaml`).
 - Lua style: StyLua (`stylua.toml`), 2 spaces, 120 columns. Comments explain
   why, not what.
+
+## Temporary workarounds
+
+Each entry tells where the workaround is and when to remove it. Add an entry
+for each new temporary workaround. Before you change a pin, read this list.
+
+| Where                                              | Remove when                                    |
+| -------------------------------------------------- | ---------------------------------------------- |
+| `spec.md` seed in `.github/workflows/tests.yaml`   | `rpm-spec-language-server` is newer than 0.0.2 |
+| `<leader>cC` in `lua/plugins/lang.lua`             | LazyVim maps `vim.lsp.codelens.enable`         |
+| `<leader>ghu` delete in `lua/plugins/git.lua`      | LazyVim does not map `undo_stage_hunk`         |
+| `clangd_extensions.nvim` in `lua/plugins/lang.lua` | The clangd extra does not pass `inlay_hints`   |
 
 ## Commits and pull requests
 

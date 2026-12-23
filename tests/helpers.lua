@@ -3,10 +3,8 @@ local M = {}
 M.root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 M.fixtures = M.root .. "/tests/fixtures"
 
--- A child Neovim that loads the config, as `nvim` does for the user.
 function M.child()
   local child = MiniTest.new_child_neovim()
-  ---@param args? string[]
   function child.setup(args)
     -- MiniTest starts the child with --clean, which leaves the config directory out of runtimepath.
     local rtp = "set rtp^=" .. vim.fn.fnameescape(vim.fn.stdpath("config"))
@@ -19,10 +17,6 @@ function M.child()
   return child
 end
 
--- Polls `expr` in the child until it is truthy or the timeout ends; returns the last value.
----@param child MiniTest.child
----@param expr string Lua expression evaluated in the child
----@param timeout? integer milliseconds
 function M.wait(child, expr, timeout)
   local value
   vim.wait(timeout or 10000, function()
@@ -32,8 +26,6 @@ function M.wait(child, expr, timeout)
   return value
 end
 
--- Errors in :messages and in the notification history of snacks.nvim.
----@param child MiniTest.child
 function M.errors(child)
   local errors = vim.tbl_filter(function(line)
     return line:find("E%d+:") or line:find("[Ee]rror")

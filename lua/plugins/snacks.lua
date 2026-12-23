@@ -2,19 +2,23 @@ return {
   {
     "folke/snacks.nvim",
     opts = {
-      -- LazyVim draws its status column with snacks anyway; a disabled module fails its health check.
+      -- LazyVim uses it anyway, and the health check fails when it is disabled.
       statuscolumn = { enabled = true },
       picker = {
         matcher = { frecency = true },
-        -- Readable file names on narrow screens (phone over Rex).
         formatters = { file = { filename_first = true } },
+        win = {
+          input = {
+            -- Not through the global <M-BS> map: the projects picker maps <C-w> to tcd.
+            keys = { ["<a-bs>"] = { "<c-s-w>", mode = { "i" }, expr = true, desc = "delete word" } },
+          },
+        },
         -- The library has no unversioned libsqlite3.so without the -devel package.
         db = { sqlite3_path = "libsqlite3.so.0" },
         sources = {
-          -- Show .github/, .pre-commit-config.yaml, .editorconfig …; .git/ stays excluded.
           files = { hidden = true },
           grep = { hidden = true },
-          explorer = { hidden = true },
+          explorer = { hidden = true, jump = { close = true } },
           projects = {
             dev = { "~/repos" },
             max_depth = 3,
