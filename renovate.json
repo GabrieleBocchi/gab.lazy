@@ -42,6 +42,18 @@
   ],
   "packageRules": [
     {
+      "description": "Loose versioning takes PEP 440 pre-releases like 2.0.0a2 as stable",
+      "matchFileNames": ["lua/gab/versions.lua"],
+      "matchDatasources": ["pypi"],
+      "versioning": "pep440"
+    },
+    {
+      "description": "Compare npm versions with the npm rules, as the pypi ones with PEP 440",
+      "matchFileNames": ["lua/gab/versions.lua"],
+      "matchDatasources": ["npm"],
+      "versioning": "npm"
+    },
+    {
       "description": "Update plugins and Mason packages together once a week, so the tests check them as one set",
       "matchFileNames": ["lua/gab/versions.lua"],
       "groupName": "neovim pins",
