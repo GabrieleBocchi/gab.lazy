@@ -66,30 +66,25 @@ of this config: short exercises in a sandbox, grouped in chapters from the
 basic Vim keys to the LSP, git, tests and the debugger. Each exercise checks the
 result while you type and counts the keys against a par. The result shows your
 keys next to the best solution, and a coach gives tips for slow habits. Solved
-exercises come back for review with a new text. Each belt needs the exams of
-its chapters, from Yellow (basics) to Black (debug and langs).
+exercises come back for review with a new text: soon after a poor run, later
+after a fast run with three stars. Each belt needs the exams of its chapters,
+from Yellow (basics) to Black (debug and langs).
 
-| Command         | Action                                               |
-| --------------- | ---------------------------------------------------- |
-| `:Dojo`         | Dashboard with the chapters, the belt and the streak |
-| `:Dojo next`    | Next exercise                                        |
-| `:Dojo start`   | Find an exercise, with a preview                     |
-| `:Dojo daily`   | Five exercises: reviews, a new one, the weakest      |
-| `:Dojo review`  | Due reviews only                                     |
-| `:Dojo exam`    | Exam of a chapter: five exercises, against the clock |
-| `:Dojo ghost`   | Race against your best run of the exercise           |
-| `:Dojo keys`    | Every key of the config, and what you know of it     |
-| `:Dojo stats`   | Progress, streak, weak exercises                     |
-| `:Dojo lab`     | A sandbox project to try anything, with no goal      |
-| `:Dojo hint`    | A hint (the exercise then gives no stars)            |
-| `:Dojo watch`   | Watch the solution, key by key                       |
-| `:Dojo help`    | The help page of the exercise                        |
-| `:Dojo done`    | End a lesson: it has no goal to check                |
-| `:Dojo restart` | Start the exercise again                             |
-| `:Dojo quit`    | Close the exercise                                   |
+| Command          | Action                                                |
+| ---------------- | ----------------------------------------------------- |
+| `:Dojo`          | Dashboard: the practice of the day, the chapters      |
+| `:Dojo next`     | Next exercise                                         |
+| `:Dojo start`    | Find an exercise, with a preview                      |
+| `:Dojo practice` | Reviews, a new one, weak spots; then the rest of them |
+| `:Dojo exam`     | Exam of a chapter: five exercises, against the clock  |
+| `:Dojo ghost`    | Race against your best run of the exercise            |
+| `:Dojo stats`    | Practice days, chapters, exam records, weak spots     |
+| `:Dojo keys`     | Every key of the config, and what you know of it      |
+| `:Dojo lab`      | A sandbox project to try anything, with no goal       |
 
-In an exercise, `<leader>h` opens a menu: hint, watch, help, restart, dashboard
-and quit.
+In an exercise, `<leader>h` opens a menu: hint, watch the solution, help,
+restart, dashboard and quit. The commands are `:Dojo hint`, `watch`, `help`,
+`restart` and `quit`, and `:Dojo done` ends a lesson.
 
 ## Tests
 

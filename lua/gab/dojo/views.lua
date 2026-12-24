@@ -54,14 +54,28 @@ local function belt_line(b, prefix, suffix)
   b.add(prefix .. chip .. suffix, "DojoTitle", nil, { { #prefix, #prefix + #chip, hl } })
 end
 
-function M.dashboard()
+-- The chapters that the user opened or closed on the dashboard, by id. The others follow the next
+-- exercise: only its chapter is open.
+local open = {} ---@type table<string, boolean>
+-- The item of the line of the practice.
+local practice = {}
+
+local function is_open(ch, next_ex)
+  if open[ch.id] ~= nil then
+    return open[ch.id]
+  end
+  return next_ex ~= nil and next_ex.chapter == ch
+end
+
+---@param at? table the chapter or exercise to put the cursor on
+function M.dashboard(at)
   local d = dojo()
+  local util = require("gab.dojo.util")
   local b = ui.builder()
   local t = totals()
-  local due = progress().due(d.ids())
   local next_ex = d.next_exercise()
   local streak = progress().streak()
-  local cursor = 1
+  local cursor
 
   b.add("")
   belt_line(
@@ -77,32 +91,65 @@ function M.dashboard()
     )
   )
   b.add("  Learn this Neovim config by doing. Each exercise has a goal: reach it with the fewest keys.", "DojoDim")
-  local today = progress().load().daily[require("gab.dojo.util").day()]
+  b.add("")
+  local practice_row = #b.text + 1
+  local items, daily = d.practice_items()
+  local count = { review = 0, new = 0, weak = 0 }
+  for _, it in ipairs(items) do
+    count[it.kind] = count[it.kind] + 1
+  end
+  local kinds = {}
+  for _, kind in ipairs({ { "review", "review" }, { "new", "new one" }, { "weak", "weak spot" } }) do
+    local n = count[kind[1]]
+    if n > 0 then
+      kinds[#kinds + 1] = ("%d %s%s"):format(n, kind[2], n == 1 and "" or "s")
+    end
+  end
+  local head = daily and "Practice of the day" or "Practice of the day done ✓. More"
   b.add(
-    (#due > 0 and ("  %d exercise%s to review: r"):format(#due, #due == 1 and "" or "s") or "  Nothing to review today")
-      .. (today and "   ·   Daily practice done ✓" or "   ·   Daily practice: D"),
-    #due > 0 and "DojoNext" or "DojoDim"
+    #items == 0 and ("  p  %s: nothing to practise."):format(head)
+      or ("  p  %s: %d exercise%s (%s)."):format(head, #items, #items == 1 and "" or "s", table.concat(kinds, ", ")),
+    daily and #items > 0 and "DojoNext" or "DojoDim",
+    practice
   )
+  if next_ex then
+    local keys = vim.list_slice(next_ex.keys or {}, 1, 3)
+    b.add(
+      ("  n  Next: %s%s"):format(next_ex.title, #keys > 0 and ("   " .. table.concat(keys, " ")) or ""),
+      "DojoNext",
+      next_ex
+    )
+  end
+  local name_width = 0
+  for _, ch in ipairs(d.chapters()) do
+    name_width = math.max(name_width, vim.fn.strdisplaywidth(ch.title .. " · " .. ch.about))
+  end
   for _, ch in ipairs(d.chapters()) do
     local done = chapter_count(ch)
-    local open = d.unlocked(ch)
+    local unlocked = d.unlocked(ch)
+    local expanded = unlocked and is_open(ch, next_ex)
     b.add("")
     b.add(
-      ("  %2d  %-46s %3d/%-3d %s"):format(
+      ("  %s %2d  %s %3d/%-3d %s"):format(
+        unlocked and (expanded and "▾" or "▸") or " ",
         ch.index,
-        ch.title .. " · " .. ch.about,
+        util.pad(ch.title .. " · " .. ch.about, name_width),
         done,
         #ch.exercises,
-        open and exam_info(ch) or "locked"
+        unlocked and exam_info(ch) or "locked"
       ),
-      open and "DojoTitle" or "DojoLocked",
+      unlocked and "DojoTitle" or "DojoLocked",
       ch
     )
-    -- A closed chapter shows only its challenge, when it is open: passing it skips ahead.
-    local shown = open and ch.exercises
-      or vim.tbl_filter(function(ex)
+    if at == ch then
+      cursor = #b.text
+    end
+    -- A locked chapter shows only its challenge, when it is open: passing it skips ahead.
+    local shown = expanded and ch.exercises
+      or not unlocked and vim.tbl_filter(function(ex)
         return ex.challenge and d.available(ex)
       end, ch.exercises)
+      or {}
     for _, ex in ipairs(shown) do
       local p = progress().get(ex.id)
       local mark, hl, info
@@ -117,18 +164,18 @@ function M.dashboard()
         mark, hl, info = "·", "DojoLocked", "locked"
       end
       local title = (ex.challenge and "Challenge: " or "") .. ex.title
-      b.add(("       %s %-40s %s"):format(mark, title, info), hl, ex)
-      if ex == next_ex then
+      b.add(("         %s %-40s %s"):format(mark, title, info), hl, ex)
+      if at == ex or (not at and ex == next_ex) then
         cursor = #b.text
       end
     end
   end
   b.add("")
-  b.add("  ⏎ start   n next   r review   D daily   e exam   G ghost   K help", "DojoKey")
-  b.add("  / find   s stats   k keys   l lab   R reset   q close  ", "DojoKey")
+  b.add("  ⏎ start   <Tab> open/close   e exam   G ghost   K help", "DojoKey")
+  b.add("  / find   s stats   l lab   q close  ", "DojoKey")
 
   local buf, win = ui.centered("dashboard", b, true, { cursorline = true })
-  vim.api.nvim_win_set_cursor(win, { cursor, 0 })
+  vim.api.nvim_win_set_cursor(win, { cursor or practice_row, 0 })
   local function item()
     return b.items[vim.api.nvim_win_get_cursor(0)[1]]
   end
@@ -145,6 +192,10 @@ function M.dashboard()
   ui.map(buf, { "q", "<Esc>" }, close)
   ui.map(buf, { "<CR>" }, function()
     local it = item()
+    if it == practice then
+      close()
+      return d.practice()
+    end
     if it and it.exercises then
       if not d.unlocked(it) then
         return vim.notify("Pass the challenge of the chapter before to open it.", vim.log.levels.WARN)
@@ -163,9 +214,16 @@ function M.dashboard()
     close()
     d.start(it.id)
   end)
+  ui.map(buf, { "<Tab>" }, function()
+    local it = item()
+    local ch = it and (it.exercises and it or it.chapter)
+    if ch and d.unlocked(ch) then
+      open[ch.id] = not is_open(ch, next_ex)
+      M.dashboard(ch)
+    end
+  end)
   act({ "n" }, d.next)
-  act({ "r" }, d.review)
-  act({ "D" }, d.daily)
+  act({ "p" }, d.practice)
   ui.map(buf, { "e" }, function()
     local it = item()
     local ch = it and (it.exercises and it or it.chapter)
@@ -191,28 +249,36 @@ function M.dashboard()
     require("gab.dojo.pick").exercises()
   end)
   act({ "s" }, M.stats)
-  act({ "k" }, function()
-    require("gab.dojo.pick").keys()
-  end)
   act({ "l" }, d.lab)
-  ui.map(buf, { "R" }, function()
-    local resume = require("gab.dojo.session").pause()
-    vim.ui.select({ "Keep my progress", "Delete all my progress" }, { prompt = "Reset the dojo?" }, function(choice)
-      resume()
-      if choice == "Delete all my progress" then
-        progress().reset()
-        M.dashboard()
-      end
-    end)
-  end)
 end
 
-local sparks = { "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }
+local shades = { "░", "▒", "▓", "█" }
+local weekdays = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
+
+-- The practice days of the last weeks, one column a week, from Monday to Sunday.
+local function calendar(b, weeks)
+  local util = require("gab.dojo.util")
+  local days = progress().load().days
+  local now = os.time()
+  local today = (os.date("*t", now).wday + 5) % 7
+  local max = 1
+  for back = 0, weeks * 7 - 1 do
+    max = math.max(max, days[util.day(util.days_ago(now, back))] or 0)
+  end
+  for row = 0, 6 do
+    local cells = {}
+    for week = 0, weeks - 1 do
+      local back = (weeks - 1 - week) * 7 + today - row
+      local n = back >= 0 and days[util.day(util.days_ago(now, back))] or 0
+      cells[#cells + 1] = back < 0 and " " or n == 0 and "·" or shades[math.max(1, math.ceil(n / max * #shades))]
+    end
+    b.add("    " .. weekdays[row + 1] .. "  " .. table.concat(cells, " "), "DojoBar")
+  end
+end
 
 function M.stats()
   local d = dojo()
   local p = progress().load()
-  local util = require("gab.dojo.util")
   local b = ui.builder()
   local t = totals()
 
@@ -247,23 +313,17 @@ function M.stats()
     )
   )
   b.add("")
-  local counts, max = {}, 1
-  local now = os.time()
-  for i = 13, 0, -1 do
-    local n = p.days[util.day(util.days_ago(now, i))] or 0
-    counts[#counts + 1] = n
-    max = math.max(max, n)
-  end
-  local line = vim.tbl_map(function(n)
-    return n == 0 and "·" or sparks[math.max(1, math.ceil(n / max * #sparks))]
-  end, counts)
-  b.add("  Last 14 days  " .. table.concat(line), "DojoBar")
+  b.add("  Practice days", "DojoTitle")
+  calendar(b, 12)
   b.add("")
   b.add("  Chapters", "DojoTitle")
   for _, ch in ipairs(d.chapters()) do
     local done, stars, drills = chapter_count(ch)
     local e = progress().exam(ch.id)
-    local exam = e and e.passed and ("exam ✓ %s"):format(ui.clock(e.best)) or exam_info(ch)
+    local exam = e
+        and e.passed
+        and ("exam ✓ %s · %d %s"):format(ui.clock(e.best), e.tries, e.tries == 1 and "try" or "tries")
+      or exam_info(ch)
     b.add(
       ("    %-10s %s %3d/%-3d ★ %3d/%-3d %s"):format(
         ch.title,
@@ -280,24 +340,27 @@ function M.stats()
   local weak = {}
   for _, id in ipairs(d.ids()) do
     local ex, e = d.get(id), progress().get(id)
-    local par = e and (e.par or ex.par)
-    if e and e.done and not ex.lesson and e.keys and e.keys > par then
-      weak[#weak + 1] = { ex = ex, over = e.keys / par, keys = e.keys, par = par }
+    local score = e and e.done and not ex.lesson and progress().weakness(id, ex.par) or 0
+    if score > 0 then
+      weak[#weak + 1] = { ex = ex, score = score, entry = e }
     end
   end
   table.sort(weak, function(a, b2)
-    return a.over > b2.over
+    return a.score > b2.score
   end)
   b.add("")
-  b.add("  Most keys over par", "DojoTitle")
+  b.add("  Weak spots", "DojoTitle")
   if #weak == 0 then
-    b.add("    None: every done exercise is at par.", "DojoDim")
+    b.add(t.done > 0 and "    None: the last runs have three stars at par." or "    None yet.", "DojoDim")
   end
   for _, w in ipairs(vim.list_slice(weak, 1, 5)) do
-    b.add(("    %-40s %d keys · par %d"):format(w.ex.title, w.keys, w.par), nil, w.ex)
+    local runs = vim.tbl_map(function(run)
+      return ui.stars(run.stars or 0)
+    end, vim.list_slice(w.entry.history, 1, 3))
+    b.add(("    %-40s last runs %s"):format(w.ex.title, table.concat(runs, " ")), nil, w.ex)
   end
   b.add("")
-  b.add("  ⏎ practise   d dashboard   q close  ", "DojoKey")
+  b.add("  ⏎ start   k keys   R reset   d dashboard   q close  ", "DojoKey")
   local buf = ui.centered("stats", b, true, { cursorline = true })
   ui.map(buf, { "q", "<Esc>" }, function()
     ui.close_win("stats")
@@ -312,6 +375,20 @@ function M.stats()
       ui.close_win("stats")
       d.start(ex.id)
     end
+  end)
+  ui.map(buf, { "k" }, function()
+    ui.close_win("stats")
+    require("gab.dojo.pick").keys()
+  end)
+  ui.map(buf, { "R" }, function()
+    local resume = require("gab.dojo.session").pause()
+    vim.ui.select({ "Keep my progress", "Delete all my progress" }, { prompt = "Reset the dojo?" }, function(choice)
+      resume()
+      if choice == "Delete all my progress" then
+        progress().reset()
+        M.stats()
+      end
+    end)
   end)
 end
 

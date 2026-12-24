@@ -85,9 +85,22 @@ T["the dojo loads only on its first use"] = function()
   eq(child.lua_get("package.loaded['gab.dojo'] == nil"), true)
   eq(child.fn.exists(":Dojo"), 2)
   eq(child.lua_get("vim.fn.maparg('<leader>h', 'n', false, true).desc"), "Dojo")
+  -- The start screen shows the reviews without the dojo.
+  child.lua([[require("gab.dojo.progress").record("basics.insert", { stars = 1, keys = 9, par = 7, time = 9 })]])
+  child.lua([[require("gab.dojo.progress").load().exercises["basics.insert"].due = 0]])
+  local desc = child.lua_get([[(function()
+    for _, key in ipairs(Snacks.config.dashboard.preset.keys) do
+      local item = type(key) == "function" and key() or key
+      if item.key == "d" then
+        return item.desc
+      end
+    end
+  end)()]])
+  has(desc, "1 to review")
+  eq(child.lua_get("package.loaded['gab.dojo'] == nil"), true)
 end
 
-T["the dashboard lists every chapter and the exercises of the open ones"] = function()
+T["the dashboard lists every chapter and opens the one of the next exercise"] = function()
   reset()
   child.cmd("Dojo")
   local lines = text()
@@ -100,6 +113,23 @@ T["the dashboard lists every chapter and the exercises of the open ones"] = func
   has(lines, "White belt")
   child.type_keys("q")
   no_eq(child.lua_get("vim.bo.filetype"), "dojo")
+  -- With every exercise of the first chapter done, the next chapter is the open one.
+  child.lua([[
+    for _, ex in ipairs(require("gab.dojo").chapters()[1].exercises) do
+      require("gab.dojo.progress").record(ex.id, { stars = 3, keys = ex.par, par = ex.par, time = 1 })
+    end
+  ]])
+  child.cmd("Dojo")
+  local first = dojo.chapters()[1].exercises
+  local second = dojo.chapters()[2].exercises
+  eq(text():find(first[#first].title, 1, true), nil)
+  has(text(), second[#second].title)
+  -- <Tab> closes the chapter under the cursor, and opens it again.
+  child.type_keys("<Tab>")
+  eq(text():find(second[#second].title, 1, true), nil)
+  child.type_keys("<Tab>")
+  has(text(), second[#second].title)
+  child.type_keys("q")
 end
 
 T["the keys of the config that the exercises need exist"] = function()
@@ -262,6 +292,7 @@ T["an exam of the chapter gives the belt"] = function()
   eq(h.wait(child, "require('gab.dojo.progress').exam('basics') ~= nil"), true)
   eq(child.lua_get("require('gab.dojo.progress').exam('basics').passed"), true)
   has(text(), "Exam passed!")
+  has(text(), "New record: ")
   has(text(), "Yellow belt")
   eq(child.lua_get("require('gab.dojo').belt()"), 2)
   child.type_keys("q")
@@ -275,12 +306,12 @@ T["an exam ends when the time is up"] = function()
   child.type_keys("q")
 end
 
-T["the daily practice mixes reviews and a new exercise"] = function()
+T["the practice of the day mixes reviews and a new exercise"] = function()
   reset()
   child.lua(
     [[require("gab.dojo.progress").record("basics.insert", { stars = 1, keys = 20, par = 7, time = 9, helped = false })]]
   )
-  child.cmd("Dojo daily")
+  child.cmd("Dojo practice")
   eq(child.lua_get("require('gab.dojo').status().mode"), "daily")
   local items = child.lua_get("vim.tbl_map(function(i) return i.id end, require('gab.dojo.series').current.items)")
   eq(vim.tbl_contains(items, "basics.insert"), true)
@@ -290,9 +321,75 @@ T["the daily practice mixes reviews and a new exercise"] = function()
     child.cmd("Dojo next")
   end
   eq(h.wait(child, "require('gab.dojo.series').current == nil"), true)
-  has(text(), "the daily practice is still open")
+  has(text(), "the practice of the day is still open")
   eq(child.lua_get("require('gab.dojo.progress').load().daily[require('gab.dojo.util').day()]"), vim.NIL)
   child.type_keys("q")
+end
+
+T["after the practice of the day, the practice takes the reviews left and the weak spots"] = function()
+  reset()
+  child.lua([[
+    local progress = require("gab.dojo.progress")
+    progress.record("basics.insert", { stars = 1, keys = 20, par = 7, time = 9 })
+    progress.record("basics.words", { stars = 3, keys = 7, par = 7, time = 3 })
+    progress.record("basics.join", { stars = 3, keys = 2, par = 2, time = 3 })
+    progress.get("basics.join").due = 0
+    progress.record_daily()
+  ]])
+  child.cmd("Dojo practice")
+  eq(child.lua_get("require('gab.dojo').status().mode"), "drill")
+  eq(child.lua_get("vim.tbl_map(function(i) return i.id end, require('gab.dojo.series').current.items)"), {
+    "basics.join",
+    "basics.insert",
+  })
+  child.lua("require('gab.dojo').quit()")
+end
+
+T["a fast run with three stars comes back later than a slow one"] = function()
+  reset()
+  local record = [[require("gab.dojo.progress").record(%q, { stars = %d, keys = 9, par = 7, time = %d, limit = 40 })]]
+  local box = "require('gab.dojo.progress').get(%q).box"
+  child.lua(record:format("basics.insert", 3, 5))
+  child.lua(record:format("basics.words", 3, 30))
+  child.lua(record:format("basics.join", 3, 50))
+  eq(child.lua_get(box:format("basics.insert")), 2)
+  eq(child.lua_get(box:format("basics.words")), 1)
+  eq(child.lua_get(box:format("basics.join")), 1)
+  -- Two stars move up to the box of three days, and keep a longer box, like a slow run.
+  child.lua(record:format("basics.words", 2, 5))
+  eq(child.lua_get(box:format("basics.words")), 2)
+  child.lua(record:format("basics.insert", 3, 5))
+  eq(child.lua_get(box:format("basics.insert")), 4)
+  child.lua(record:format("basics.insert", 2, 5))
+  child.lua(record:format("basics.insert", 3, 50))
+  eq(child.lua_get(box:format("basics.insert")), 4)
+  -- A poor run comes back tomorrow.
+  child.lua(record:format("basics.insert", 1, 5))
+  eq(child.lua_get(box:format("basics.insert")), 1)
+end
+
+T["the coach explains a key of the par that the run did not use"] = function()
+  child.lua("require('gab.dojo').start('basics.line-ends')")
+  child.type_keys("A", "<Down>")
+  eq(
+    vim.wait(5000, function()
+      return panel():find("Leave insert mode", 1, true) ~= nil
+    end),
+    true
+  )
+  child.type_keys("<Esc>")
+  child.lua("require('gab.dojo').restart()")
+  child.type_keys("A", ";", "<Esc>", "j", "A", ";", "<Esc>", "j", "A", ";", "<Esc>")
+  eq(h.wait(child, "require('gab.dojo').status().done"), true)
+  has(text(), ". repeats the last change.")
+  child.lua("require('gab.dojo').quit()")
+  -- Only the commands of the solution: not text objects, keys like ]f, registers or typed text.
+  local missed =
+    "require('gab.dojo.coach').missed(require('gab.dojo.util').tokens(%q), require('gab.dojo.util').tokens(%q))"
+  eq(child.lua_get(missed:format("x", 'yiwjdd$viw"0p')), vim.NIL)
+  eq(child.lua_get(missed:format("jjjjjj", "]f]f]f")), vim.NIL)
+  eq(child.lua_get(missed:format("x", "cwfoo.<Esc>")), vim.NIL)
+  eq(child.lua_get(missed:format("A;<C-c>j.j.", "A;<Esc>j.j.")), vim.NIL)
 end
 
 T["leaving the last result ends the daily practice"] = function()
@@ -320,6 +417,8 @@ end
 T["the stats, the pickers and the lab open"] = function()
   child.cmd("Dojo stats")
   has(text(), "Chapters")
+  has(text(), "Practice days")
+  has(text(), "Weak spots")
   child.type_keys("q")
   child.cmd("Dojo start")
   eq(h.wait(child, "Snacks.picker.get({ source = 'dojo' })[1] ~= nil"), true)

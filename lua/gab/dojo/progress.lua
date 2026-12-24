@@ -1,7 +1,7 @@
 -- Results per exercise, exams, practice days and ghosts, kept in the state directory between sessions.
 local M = {}
 
--- Days until a done exercise comes back in the review, by box. A good run moves it one box up.
+-- Days until a done exercise comes back in the review, by box.
 M.intervals = { 1, 3, 7, 14, 30, 60 }
 M.history = 10
 
@@ -74,6 +74,7 @@ end
 ---@field mode? string
 ---@field seed? integer
 ---@field lesson? boolean
+---@field limit? number seconds that an exam gives to the run
 
 ---@class gab.dojo.Ghost
 ---@field seed? integer
@@ -130,7 +131,19 @@ function M.record(id, result, ghost)
     end
   end
   entry.stars = entry.stars or 0
-  entry.box = result.stars >= 2 and math.min((entry.box or 0) + 1, #M.intervals) or 1
+  -- Three stars move the exercise one box up, two when the run took half the time of an exam or less.
+  -- Two stars, or a run slower than an exam, move it up to the box of three days at most, and keep a
+  -- longer box. A poor run comes back tomorrow.
+  local box = entry.box or 0
+  local limit = result.limit
+  if result.helped or result.stars <= 1 then
+    box = 1
+  elseif result.stars == 2 or (limit and result.time > limit) then
+    box = math.max(box, math.min(box + 1, 2))
+  else
+    box = box + ((limit and result.time <= limit / 2) and 2 or 1)
+  end
+  entry.box = math.min(box, #M.intervals)
   entry.due = now + M.intervals[entry.box] * 86400
   M.save()
   return improved
@@ -141,18 +154,46 @@ function M.ghost(id)
   return M.load().ghosts[id]
 end
 
+local function is_due(entry, now)
+  return entry ~= nil and entry.done and not entry.lesson and (entry.due or 0) <= now
+end
+
 ---@param ids string[]
 ---@return string[] ids of the done exercises that are due, the oldest first
 function M.due(ids, now)
   now = now or os.time()
   local due = vim.tbl_filter(function(id)
-    local entry = M.get(id)
-    return entry ~= nil and entry.done and not entry.lesson and (entry.due or 0) <= now
+    return is_due(M.get(id), now)
   end, ids)
   table.sort(due, function(a, b)
     return M.get(a).due < M.get(b).due
   end)
   return due
+end
+
+-- How weak an exercise is, from its last three runs: the missing stars and the keys over par.
+---@return number 0 for runs at par with three stars
+---@param par integer of the exercise, for a run that has no par of its own
+function M.weakness(id, par)
+  local runs = vim.list_slice((M.get(id) or {}).history or {}, 1, 3)
+  local sum = 0
+  for _, run in ipairs(runs) do
+    sum = sum + (3 - (run.stars or 0)) + math.max(0, run.keys / math.max(run.par or par, 1) - 1)
+  end
+  return #runs > 0 and sum / #runs or 0
+end
+
+-- For the start screen of Neovim: it reads only the file, so it does not load the dojo.
+---@return { streak: integer, due: integer }
+function M.summary(now)
+  now = now or os.time()
+  local due = 0
+  for _, entry in pairs(M.load().exercises) do
+    if is_due(entry, now) then
+      due = due + 1
+    end
+  end
+  return { streak = M.streak(now), due = due }
 end
 
 ---@param chapter string

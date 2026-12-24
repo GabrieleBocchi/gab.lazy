@@ -20,6 +20,7 @@ local words = { "apple", "pear", "plum", "lemon", "mango", "peach", "cherry", "m
 return {
   title = "More Vim",
   about = "registers, marks, visual block, :s",
+  vim = true,
   exercises = {
     varied({
       id = "registers",

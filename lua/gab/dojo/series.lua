@@ -1,7 +1,7 @@
--- A row of exercises with one result at the end: a review, an exam or the daily practice.
+-- A row of exercises with one result at the end: an exam or a practice.
 local M = {}
 
----@alias gab.dojo.SeriesKind "review"|"exam"|"daily"
+---@alias gab.dojo.SeriesKind "exam"|"daily"|"drill"
 
 ---@class gab.dojo.Series
 ---@field kind gab.dojo.SeriesKind
@@ -15,6 +15,7 @@ local M = {}
 ---@field start integer
 ---@field ended? "done"|"timeout"
 ---@field stop? integer uv.now() when the last item ended
+---@field record? number seconds, the best time of the exam before this one
 
 ---@type gab.dojo.Series?
 M.current = nil
@@ -24,14 +25,20 @@ function M.seed()
   return vim.uv.hrtime() % 1000000 + 1
 end
 
--- Seconds for an exam: time to read the goal, then a little more than two seconds a key.
+-- Seconds for an exercise in an exam: time to read the goal, then a little more than two seconds a key.
+---@param ex gab.dojo.Exercise
+---@param par integer of the run
+function M.item_time(ex, par)
+  return 15 + 2.5 * par + (ex.slow or 0)
+end
+
 ---@param items { id: string, seed?: integer }[]
 function M.time_limit(items)
   local total = 0
   for _, item in ipairs(items) do
     local ex = require("gab.dojo").get(item.id)
     local run = require("gab.dojo.session").resolve(ex, item.seed)
-    total = total + 15 + 2.5 * run.par + (ex.slow or 0)
+    total = total + M.item_time(ex, run.par)
   end
   return math.ceil(total / 10) * 10
 end
@@ -140,6 +147,7 @@ local function record(s, ended)
   local time = ((s.stop or vim.uv.now()) - s.start) / 1000
   local progress = require("gab.dojo.progress")
   if s.kind == "exam" then
+    s.record = (progress.exam(s.chapter.id) or {}).best
     progress.record_exam(s.chapter.id, M.passed(s), time)
   elseif s.kind == "daily" and ended == "done" and M.complete(s) then
     progress.record_daily()
