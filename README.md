@@ -59,6 +59,25 @@ version is not the pinned one.
 After adding or removing a plugin or a language, run `scripts/pin`. It adds the
 missing pins and removes the unused ones.
 
+## Dojo
+
+`:Dojo` (or `<leader>h`, or `d` on the dashboard) opens a trainer for the keys
+of this config: short exercises in a sandbox, grouped in chapters. Each
+exercise checks the result while you type and counts the keys against a par.
+Solved exercises come back for review after a few days.
+
+| Command         | Action                                       |
+| --------------- | -------------------------------------------- |
+| `:Dojo`         | Dashboard with the chapters and the progress |
+| `:Dojo next`    | Next exercise, or a due review               |
+| `:Dojo review`  | Due reviews only                             |
+| `:Dojo hint`    | A hint (the exercise then gives no stars)    |
+| `:Dojo watch`   | Watch the solution                           |
+| `:Dojo restart` | Start the exercise again                     |
+| `:Dojo quit`    | Close the exercise                           |
+
+In an exercise, `<leader>h` opens a menu with the same actions.
+
 ## Tests
 
 ```sh
@@ -73,6 +92,7 @@ The tests use [mini.test](https://github.com/nvim-mini/mini.test). They run in
 - startup with no errors, the health checks with no warnings, the startup time;
 - the pins: complete, used, installed, and in the format that Renovate reads;
 - for each language: filetype, treesitter highlighting and the LSP servers;
-- the custom keymaps.
+- the custom keymaps;
+- every Dojo solution reaches its goal within par.
 
 `scripts/nvim` starts Neovim in the same environment, for manual checks.

@@ -1,3 +1,3 @@
 [codespell]
-# noice is the noice.nvim plugin.
-ignore-words-list = noice
+# noice is the noice.nvim plugin. daa is a Vim command in the Dojo.
+ignore-words-list = noice,daa
