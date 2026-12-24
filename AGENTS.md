@@ -6,20 +6,22 @@ repository; README.md is for people.
 
 ## Layout
 
-| Path                   | Content                                                    |
-| ---------------------- | ---------------------------------------------------------- |
-| `init.lua`             | Entry point, loads `config.lazy`                           |
-| `lua/config/lazy.lua`  | lazy.nvim bootstrap, LazyVim extras (one per line), pins   |
-| `lua/config/*.lua`     | `options`, `keymaps`: loaded by LazyVim                    |
-| `lua/plugins/*.lua`    | Specs that change LazyVim, one file per area               |
-| `lua/gab/versions.lua` | Pins: plugins, Mason packages and registry, test plugins   |
-| `lua/gab/pins.lua`     | Applies the pins: bootstrap, spec fragments, Mason, sync   |
-| `lua/plugins/pins.lua` | Routes the Mason installs of LazyVim through `gab.pins`    |
-| `scripts/nvim`         | Neovim with this config and all its data under `.tests/`   |
-| `scripts/pin`          | Adds the missing pins and removes the unused ones          |
-| `scripts/test`         | Installs the pins, then runs the tests                     |
-| `tests/test_*.lua`     | mini.test suites                                           |
-| `tests/fixtures/`      | One small sample project per language                      |
+| Path                     | Content                                                   |
+| ------------------------ | --------------------------------------------------------- |
+| `init.lua`               | Entry point, loads `config.lazy`                          |
+| `lua/config/lazy.lua`    | lazy.nvim bootstrap, LazyVim extras (one per line), pins  |
+| `lua/config/*.lua`       | `options`, `keymaps`: loaded by LazyVim                   |
+| `lua/plugins/*.lua`      | Specs that change LazyVim, one file per area              |
+| `lua/gab/versions.lua`   | Pins: plugins, Mason packages and registry, test plugins  |
+| `lua/gab/pins.lua`       | Applies the pins: bootstrap, spec fragments, Mason, sync  |
+| `lua/plugins/pins.lua`   | Routes the Mason installs of LazyVim through `gab.pins`   |
+| `lua/gab/dojo/`          | The Dojo: exercises for the keys of this config (`:Dojo`) |
+| `lua/gab/dojo/chapters/` | One file per chapter: exercises and their solutions       |
+| `scripts/nvim`           | Neovim with this config and all its data under `.tests/`  |
+| `scripts/pin`            | Adds the missing pins and removes the unused ones         |
+| `scripts/test`           | Installs the pins, then runs the tests                    |
+| `tests/test_*.lua`       | mini.test suites                                          |
+| `tests/fixtures/`        | One small sample project per language                     |
 
 ## Commands
 
@@ -57,6 +59,12 @@ Never run plugins or Mason against the user's `~/.local/share/nvim`: use
 - A tool that Mason cannot install goes in the requirements table of
   README.md, in `.github/workflows/tests.yaml`, and in the dotfiles repository
   (GabrieleBocchi/.dotfiles, `home/.chezmoidata/system.yaml`).
+- The Dojo teaches this config. A change to keymaps, plugins, extras or
+  options can break an exercise or make it wrong: update the exercises in
+  `lua/gab/dojo/chapters/`. `tests/test_dojo.lua` plays every solution and
+  fails when it does not reach the goal within par. Add exercises for new
+  keys that are worth practice.
+- The Dojo loads only on its first use. Do not require `gab.dojo` at startup.
 - Lua style: StyLua (`stylua.toml`), 2 spaces, 120 columns. Comments explain
   why, not what.
 

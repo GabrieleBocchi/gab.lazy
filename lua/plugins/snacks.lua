@@ -29,4 +29,11 @@ return {
       },
     },
   },
+  {
+    "folke/snacks.nvim",
+    opts = function(_, opts)
+      local keys = opts.dashboard.preset.keys
+      table.insert(keys, #keys, { icon = "󰌌 ", key = "d", desc = "Dojo", action = ":Dojo" })
+    end,
+  },
 }

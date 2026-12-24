@@ -5,3 +5,17 @@ vim.keymap.set({ "i", "c" }, "<M-BS>", "<C-w>", { remap = true, desc = "Delete W
 for _, lhs in ipairs({ "gra", "gri", "grn", "grr", "grt", "grx" }) do
   pcall(vim.keymap.del, "n", lhs)
 end
+
+-- The dojo loads only on its first use.
+vim.api.nvim_create_user_command("Dojo", function(opts)
+  require("gab.dojo").command(opts)
+end, {
+  nargs = "*",
+  desc = "Dojo: exercises for this config",
+  complete = function(...)
+    return require("gab.dojo").complete(...)
+  end,
+})
+vim.keymap.set("n", "<leader>h", function()
+  require("gab.dojo").menu()
+end, { desc = "Dojo" })
