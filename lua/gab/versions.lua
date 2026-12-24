@@ -2,10 +2,10 @@
 -- line and the key order.
 -- stylua: ignore start
 return {
-  mason_registry = "2026-12-23-neat-pineapple",
+  mason_registry = "2026-12-24-perky-villa",
   plugins = {
     ["alker0/chezmoi.vim"] = { branch = "main", commit = "7a498ea65f658993237fb0469001bdf71f68cf94" },
-    ["b0o/SchemaStore.nvim"] = { branch = "main", commit = "e9f1142c36e2e609ddbd20fbd657d7bc1eb96735" },
+    ["b0o/SchemaStore.nvim"] = { branch = "main", commit = "dc1d4442c946edaec7ddc2b17993360d4dd18f9f" },
     ["chomosuke/typst-preview.nvim"] = { branch = "master", commit = "b231e0e318378782b210ab57aaf7d81d3b0eea12" },
     ["folke/flash.nvim"] = { branch = "main", commit = "5f0f270fdc7c5b0c21d903ee85b9cb06f2ac636a" },
     ["folke/lazy.nvim"] = { tag = "v11.17.5", commit = "85c7ff3711b730b4030d03144f6db6375044ae82" },
@@ -25,7 +25,7 @@ return {
     ["LazyVim/LazyVim"] = { tag = "v16.1.0", commit = "3160cd5e6ad979e7da9130e5b96e32e25ace771b" },
     ["leoluz/nvim-dap-go"] = { branch = "main", commit = "b4421153ead5d726603b02743ea40cf26a51ed5f" },
     ["lewis6991/gitsigns.nvim"] = { branch = "main", commit = "af9d944f1975414b5642cc189fb80af65f04d547" },
-    ["MagicDuck/grug-far.nvim"] = { branch = "main", commit = "a3491e3ddae72013a10dd8bd6bdc8c026222da41" },
+    ["MagicDuck/grug-far.nvim"] = { branch = "main", commit = "2ae674a4e8decb5f5eee099d573fa551e8761f6b" },
     ["marilari88/neotest-vitest"] = { branch = "main", commit = "b0c265743c877058068dbc40d104ea5d40e6b257" },
     ["mason-org/mason-lspconfig.nvim"] = { branch = "main", commit = "761d376b5fbe6b21f659432ffadc1205c660176c" },
     ["mason-org/mason.nvim"] = { branch = "main", commit = "2a6940af80375532e5e9e7c1f2fc6319a1b7a69d" },
@@ -34,7 +34,7 @@ return {
     ["mfussenegger/nvim-dap"] = { branch = "master", commit = "844fb68fb8716fb85e68e133668f4f195ac7aa5f" },
     ["mfussenegger/nvim-dap-python"] = { branch = "master", commit = "1808458eba2b18f178f990e01376941a42c7f93b" },
     ["mfussenegger/nvim-lint"] = { branch = "master", commit = "232133d6aac0863e839abd81260c37da4c03f051" },
-    ["mrcjkb/rustaceanvim"] = { branch = "main", commit = "b528e6560922440214e0e20df08920494bf5b0c6" },
+    ["mrcjkb/rustaceanvim"] = { branch = "main", commit = "ff19cbfb0f87d063acd6ec1e91832f798a148fb4" },
     ["MunifTanjim/nui.nvim"] = { branch = "main", commit = "10fc361835c856ba4233ef5ea135b919bf3dce97" },
     ["neovim/nvim-lspconfig"] = { branch = "master", commit = "69e09c3172550c5c345ebdde6e57e9967733c0d9" },
     ["nvim-lua/plenary.nvim"] = { branch = "master", commit = "74b06c6c75e4eeb3108ec01852001636d85a932b" },
@@ -58,7 +58,7 @@ return {
     ["saghen/blink.cmp"] = { tag = "v1.10.2", commit = "78336bc89ee5365633bcf754d93df01678b5c08f" },
     ["stevearc/conform.nvim"] = { branch = "master", commit = "d016443b1275c990cb7b278777e1129ee403191f" },
     ["tpope/vim-dadbod"] = { branch = "master", commit = "6d1d41da4873a445c5605f2005ad2c68c99d8770" },
-    ["windwp/nvim-ts-autotag"] = { branch = "main", commit = "dbecc3dacf47cfb6a68c444fc2243034986a61ee" },
+    ["windwp/nvim-ts-autotag"] = { branch = "main", commit = "6a80e5ad6976521105ef936690d9a2b97918e332" },
     ["xvzc/chezmoi.nvim"] = { branch = "main", commit = "bbe20ff88c34660de43daddc7eded5d7b83839e8" },
   },
   mason = {
