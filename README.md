@@ -64,6 +64,7 @@ missing pins and removes the unused ones.
 ```sh
 scripts/test            # install the pins, then run the tests
 scripts/test --no-sync  # run the tests only
+scripts/test --no-sync tests/test_pickers.lua  # run one test file
 ```
 
 The tests use [mini.test](https://github.com/nvim-mini/mini.test). They run in

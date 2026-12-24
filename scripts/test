@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# Runs the test suite in the isolated environment of scripts/nvim.
-# It first installs the pinned plugins, Mason packages and parsers; --no-sync skips that step.
+# Usage: scripts/test [--no-sync] [tests/test_<name>.lua ...]
 set -euo pipefail
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$dir")"
 
-if [[ "${1:-}" != "--no-sync" ]]; then
+if [[ "${1:-}" == "--no-sync" ]]; then
+    shift
+else
     "$dir/nvim" --headless "+lua require('gab.pins').sync()"
 fi
 
+files=()
+for f in "$@"; do
+    files+=("$(realpath "$f")")
+done
+
 # Outside tmux: the snacks.image health check turns on allow-passthrough in the current pane.
-env -u TMUX "$dir/nvim" --headless --noplugin -u "$root/tests/minit.lua"
+TEST_FILES="$(printf "%s\n" "${files[@]}")" env -u TMUX "$dir/nvim" --headless --noplugin -u "$root/tests/minit.lua"

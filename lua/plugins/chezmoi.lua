@@ -1,5 +1,4 @@
--- The util.chezmoi extra expects the source in ~/.local/share/chezmoi; the dotfiles use
--- ~/.dotfiles, with the source in home/ (.chezmoiroot).
+-- The extra expects the source in ~/.local/share/chezmoi; the dotfiles keep it in ~/.dotfiles/home.
 local source = vim.env.HOME .. "/.dotfiles/home"
 
 return {
@@ -18,7 +17,7 @@ return {
       opts.notification = nil
       opts.events = { on_watch = { notification = { enable = false } } }
     end,
-    -- Replaces the autocmd of the extra: apply the target when a source file is saved.
+    -- Replaces the autocmd of the extra, which watches ~/.local/share/chezmoi.
     init = function()
       vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
         pattern = source .. "/*",

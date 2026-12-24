@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Adds the missing pins to lua/gab/versions.lua and removes the unused ones.
 set -euo pipefail
 
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-"$dir/nvim" --headless --cmd "let g:gab_pins_dry_run = 1" "+luafile $dir/pin.lua"
+"$dir/nvim" --headless --cmd "let g:gab_pins_dry_run = 1" \
+  "+lua require('gab.pins').run(function() dofile('$dir/pin.lua') end)"

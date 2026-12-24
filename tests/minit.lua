@@ -1,4 +1,3 @@
--- Entry point of the test runner (scripts/test). The tests start the config in child processes.
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 vim.opt.rtp:prepend(root)
 package.path = root .. "/?.lua;" .. package.path
@@ -25,11 +24,14 @@ end
 vim.opt.rtp:prepend(path)
 
 require("mini.test").setup()
-MiniTest.run({
-  collect = {
-    find_files = function()
-      return vim.fn.globpath(root .. "/tests", "test_*.lua", true, true)
-    end,
-  },
-  execute = { reporter = MiniTest.gen_reporter.stdout({ group_depth = 2 }) },
-})
+require("gab.pins").run(function()
+  MiniTest.run({
+    collect = {
+      find_files = function()
+        local only = vim.split(vim.env.TEST_FILES or "", "\n", { trimempty = true })
+        return #only > 0 and only or vim.fn.globpath(root .. "/tests", "test_*.lua", true, true)
+      end,
+    },
+    execute = { reporter = MiniTest.gen_reporter.stdout({ group_depth = 2 }) },
+  })
+end)

@@ -33,7 +33,6 @@ return {
               require("schemastore").yaml.schemas({ ignore = { "Ansible Tasks File" } })
             )
           end,
-          -- No repo formats YAML: keep the diffs small.
           settings = { yaml = { format = { enable = false } } },
         },
         basedpyright = {
@@ -61,8 +60,8 @@ return {
             },
           },
         },
-        -- Keeps inline arrays on one line when jsonls formats.
-        jsonls = { settings = { json = { format = { keepLines = true } } } },
+        -- Like YAML: format JSON only with the formatter of the project, so the diffs stay small.
+        jsonls = { settings = { json = { format = { enable = false } } } },
         -- taplo is deprecated in favour of tombi.
         taplo = { enabled = false },
         tombi = {},
@@ -89,9 +88,9 @@ return {
   {
     "mason-org/mason.nvim",
     opts = function(_, opts)
-      -- Tools that LazyVim configures but does not install: grug-far uses ast-grep, the dap configs
-      -- run debugpy and php-debug-adapter, typst uses typstyle. The others are for the formatters
-      -- and linters below, which replace phpcs with phpstan.
+      -- Tools that LazyVim configures but does not install: grug-far uses ast-grep, the dap configs run
+      -- debugpy and php-debug-adapter, typst uses typstyle. tree-sitter-cli also for scripts/pin, which
+      -- does not load nvim-treesitter. The others are for the formatters and linters below.
       vim.list_extend(opts.ensure_installed, {
         "actionlint",
         "ast-grep",
@@ -100,11 +99,13 @@ return {
         "hclfmt",
         "php-debug-adapter",
         "phpstan",
+        "tree-sitter-cli",
         "typstyle",
         "yamllint",
       })
+      -- Nothing runs them: phpstan replaces phpcs, and no linter uses tflint.
       opts.ensure_installed = vim.tbl_filter(function(name)
-        return name ~= "phpcs"
+        return name ~= "phpcs" and name ~= "tflint"
       end, opts.ensure_installed)
     end,
   },
@@ -115,6 +116,7 @@ return {
       formatters_by_ft = {
         -- terragrunt.hcl and root.hcl, with a pinned formatter instead of the packer of the system.
         hcl = { "hcl" },
+        -- fish is not installed.
         fish = vim.NIL,
       },
       formatters = {
@@ -131,9 +133,7 @@ return {
   {
     "mfussenegger/nvim-lint",
     opts = {
-      -- The same checks as the pre-commit hooks of the repos.
       linters_by_ft = {
-        -- phpcs with no ruleset uses PEAR; the repos use phpstan.
         php = { "phpstan" },
         yaml = { "actionlint", "yamllint" },
         -- ansible-lint, through ansiblels, runs the yamllint rules already.
@@ -141,10 +141,17 @@ return {
         -- terraform-ls validates; terraform validate fails on modules that are not initialized.
         terraform = vim.NIL,
         tf = vim.NIL,
+        -- fish is not installed.
         fish = vim.NIL,
         ["*"] = { "codespell" },
       },
       linters = {
+        -- Not on terminals, help pages and plugin buffers.
+        codespell = {
+          condition = function()
+            return vim.bo.buftype == ""
+          end,
+        },
         actionlint = {
           condition = function(ctx)
             return ctx.filename:find("/%.github/workflows/") ~= nil

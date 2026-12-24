@@ -1,3 +1,4 @@
 /.tests/
 /lazy-lock.json
 /lazyvim.json
+/tests/fixtures/rust/Cargo.lock

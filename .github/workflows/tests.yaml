@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - "**"
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -35,12 +38,13 @@ jobs:
           sudo tar -xzf /tmp/nvim.tar.gz -C /opt
           echo "/opt/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
 
-      # The requirements of README.md that the runner image does not have already.
+      # The requirements of README.md that the runner image does not have already, except the
+      # clipboard tool: the runner has no display.
       - name: Install the tools that Mason does not provide
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fd-find fzf python3-rpm ripgrep wl-clipboard
+          sudo apt-get install -y --no-install-recommends fd-find fzf python3-rpm ripgrep
           curl -fsSL -o /tmp/lazygit.tar.gz \
             "https://github.com/jesseduffield/lazygit/releases/download/${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION#v}_linux_x86_64.tar.gz"
           sudo tar -xzf /tmp/lazygit.tar.gz -C /usr/local/bin lazygit
@@ -54,17 +58,17 @@ jobs:
           curl -fsSL -o .tests/cache/rpm/spec.md \
             "https://raw.githubusercontent.com/rpm-software-management/rpm/rpm-6.0.1-release/docs/manual/spec.md"
 
-      # Plugins, Mason packages and parsers depend only on the pins and on the Neovim version.
+      # Plugins, Mason packages and parsers depend only on the pins and on the Neovim version. An
+      # older cache is a good start: scripts/test syncs it to the pins.
       - name: Cache plugins, Mason packages and parsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tests/data
           key: nvim-${{ env.NVIM_VERSION }}-${{ hashFiles('lua/gab/versions.lua') }}
+          restore-keys: nvim-${{ env.NVIM_VERSION }}-
 
-      # The runner has no terminal and no display: the health checks need TERM, and Neovim
-      # selects wl-copy only when WAYLAND_DISPLAY is set.
+      # The runner has no terminal, and the health check of the terminal reads its terminfo.
       - name: Run tests
         env:
           TERM: xterm-256color
-          WAYLAND_DISPLAY: wayland-0
         run: scripts/test

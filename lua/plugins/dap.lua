@@ -1,6 +1,5 @@
 return {
-  -- Not maintained, and redundant: the LazyVim extras set up every adapter, and its handlers add a
-  -- second set of Go and C/C++ configurations. It would also install adapters outside the pins.
+  -- Its handlers add a second set of Go and C/C++ configurations, and install adapters outside the pins.
   { "jay-babu/mason-nvim-dap.nvim", enabled = false },
 
   {
@@ -18,7 +17,7 @@ return {
     optional = true,
     opts = function()
       local dap = require("dap")
-      -- The php extra adds the adapter only. Xdebug must listen on its default port.
+      -- The php extra adds the adapter only.
       dap.configurations.php = dap.configurations.php
         or { { type = "php", request = "launch", name = "Listen for Xdebug", port = 9003 } }
       -- Stopping at a breakpoint must not jump into the dap-ui windows.

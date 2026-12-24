@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Runs Neovim with this repository as config. Plugins, Mason packages and state go under .tests/,
-# so the run does not touch the Neovim of the user.
+# Neovim with this repository as config, and all its data under .tests/.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

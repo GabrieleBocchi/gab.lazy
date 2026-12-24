@@ -43,7 +43,7 @@ require("lazy").setup({
   },
   defaults = { lazy = false, version = false },
   install = { colorscheme = { "tokyonight", "habamax" } },
-  -- Renovate updates the pins, so lazy.nvim must not look for updates on its own.
+  -- Renovate updates the pins.
   checker = { enabled = false },
   change_detection = { notify = false },
   rocks = { enabled = false },
