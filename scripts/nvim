@@ -7,6 +7,9 @@ base="$root/.tests"
 
 mkdir -p "$base/config"
 ln -sfn "$root" "$base/config/nvim"
+# lazygit reads its config here. On a first start it shows a welcome popup that takes the keys of a test.
+mkdir -p "$base/config/lazygit"
+printf 'disableStartupPopups: true\n' >"$base/config/lazygit/config.yml"
 
 export XDG_CONFIG_HOME="$base/config"
 export XDG_DATA_HOME="$base/data"

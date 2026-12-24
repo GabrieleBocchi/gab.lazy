@@ -33,6 +33,7 @@ local M = {}
 ---@field id string
 ---@field title string
 ---@field about string
+---@field vim? boolean the solutions are plain Vim keys: the coach can explain them
 ---@field exercises gab.dojo.Exercise[]
 ---@field index integer
 
@@ -207,57 +208,59 @@ function M.next()
     return M.start(ex.id)
   end
   M.quit()
-  vim.notify("Every exercise is done. Come back for the review.", vim.log.levels.INFO)
+  vim.notify("Every exercise is done. :Dojo practice keeps them fresh.", vim.log.levels.INFO)
 end
 
-local function seeded(ids)
-  return vim.tbl_map(function(id)
-    return { id = id, seed = series().seed() }
-  end, ids)
+-- The done exercises whose last runs have less than three stars or more keys than par, the weakest first.
+function M.weak_spots()
+  local score = {}
+  local ids = vim.tbl_filter(function(id)
+    local p, ex = progress().get(id), M.get(id)
+    score[id] = p and p.done and not ex.lesson and progress().weakness(id, ex.par) or 0
+    return score[id] > 0
+  end, M.ids())
+  table.sort(ids, function(a, b)
+    if score[a] ~= score[b] then
+      return score[a] > score[b]
+    end
+    return (progress().get(a).last or 0) < (progress().get(b).last or 0)
+  end)
+  return ids
 end
 
-function M.review()
-  local ids = vim.list_slice(progress().due(M.ids()), 1, 5)
-  if #ids == 0 then
-    return vim.notify("Nothing to review today.", vim.log.levels.INFO)
-  end
-  series().begin("review", seeded(ids))
-end
-
--- Five minutes a day: the due reviews, one new exercise, and the weakest ones.
-function M.daily()
+-- Five exercises at most. The practice of the day has up to three due reviews, one new exercise and
+-- the weak spots. After it, the practice takes the due reviews that are left, then the weak spots.
+---@return { id: string, seed?: integer, kind: "review"|"new"|"weak" }[]
+---@return boolean daily the practice of the day is still to do
+function M.practice_items()
   local items, seen = {}, {}
-  local function add(id, seed)
+  local function add(id, kind, seed)
     if #items < 5 and not seen[id] then
       seen[id] = true
-      items[#items + 1] = { id = id, seed = seed }
+      items[#items + 1] = { id = id, seed = seed, kind = kind }
     end
   end
-  for _, id in ipairs(vim.list_slice(progress().due(M.ids()), 1, 3)) do
-    add(id, series().seed())
+  local due = progress().due(M.ids())
+  local daily = not progress().load().daily[require("gab.dojo.util").day()]
+  for _, id in ipairs(daily and vim.list_slice(due, 1, 3) or due) do
+    add(id, "review", series().seed())
   end
-  local new = M.next_exercise()
+  local new = daily and M.next_exercise()
   if new then
-    add(new.id)
+    add(new.id, "new")
   end
-  local weak = vim.tbl_filter(function(id)
-    local p = progress().get(id)
-    return p and p.done and not p.lesson
-  end, M.ids())
-  table.sort(weak, function(a, b)
-    local pa, pb = progress().get(a), progress().get(b)
-    if pa.stars ~= pb.stars then
-      return pa.stars < pb.stars
-    end
-    return (pa.last or 0) < (pb.last or 0)
-  end)
-  for _, id in ipairs(weak) do
-    add(id, series().seed())
+  for _, id in ipairs(M.weak_spots()) do
+    add(id, "weak", series().seed())
   end
+  return items, daily
+end
+
+function M.practice()
+  local items, daily = M.practice_items()
   if #items == 0 then
-    return vim.notify("Nothing to practise yet.", vim.log.levels.INFO)
+    return vim.notify("Nothing to practise now: no reviews, no new exercises and no weak spots.", vim.log.levels.INFO)
   end
-  series().begin("daily", items)
+  series().begin(daily and "daily" or "drill", items)
 end
 
 ---@param id? string a chapter; default: the chapter of the current exercise, or the last open exam
@@ -450,8 +453,7 @@ local commands = {
     require("gab.dojo.pick").exercises()
   end,
   next = M.next,
-  review = M.review,
-  daily = M.daily,
+  practice = M.practice,
   exam = M.exam,
   ghost = M.ghost,
   hint = M.hint,

@@ -7,7 +7,7 @@ local function ui()
   return require("gab.dojo.ui")
 end
 
----@alias gab.dojo.Mode "practice"|"review"|"exam"|"daily"|"ghost"|"watch"|"lab"
+---@alias gab.dojo.Mode "practice"|"exam"|"daily"|"drill"|"ghost"|"watch"|"lab"
 
 ---@class gab.dojo.Run the exercise with the text of one seed
 ---@field seed? integer
@@ -483,6 +483,7 @@ local function finish(s)
     mode = s.mode,
     seed = s.run.seed,
     lesson = s.ex.lesson,
+    limit = require("gab.dojo.series").item_time(s.ex, s.run.par),
   }
   if not s.watching then
     s.timeline.time, s.timeline.keys, s.timeline.seed = time, s.keys, s.run.seed
@@ -740,6 +741,12 @@ function M.start(ex, opts)
   on_cursor(s)
 
   local coach = mode ~= "exam" and mode ~= "watch" and not ex.lab
+  -- The arrows of a completion menu pick an item, and the ones of a prompt move in a picker.
+  local function editing()
+    local blink = package.loaded["blink.cmp"]
+    local menu = vim.fn.pumvisible() == 1 or (blink and blink.is_menu_visible())
+    return vim.bo.buftype == "" and not menu
+  end
   local function count(tokens, mode)
     for _, token in ipairs(tokens) do
       if s.fed[1] == token then
@@ -760,7 +767,7 @@ function M.start(ex, opts)
       if not s.watching then
         add_event(s, { t = elapsed(s), k = s.keys })
       end
-      if coach and require("gab.dojo.coach").feed(s.coach, token, mode) then
+      if coach and require("gab.dojo.coach").feed(s.coach, token, mode, editing()) then
         vim.schedule(function()
           ui().panel(s)
         end)

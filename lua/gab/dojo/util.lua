@@ -144,6 +144,11 @@ function M.days_ago(time, n)
   return os.time({ year = d.year, month = d.month, day = d.day - n, hour = 12 })
 end
 
+-- Pads text with spaces to width display cells: string.format counts bytes, and "·" has two.
+function M.pad(text, width)
+  return text .. (" "):rep(width - vim.fn.strdisplaywidth(text))
+end
+
 -- The local date, as the key of a day in the progress.
 function M.day(time)
   return os.date("%Y-%m-%d", time or os.time())

@@ -12,6 +12,7 @@ end
 return {
   title = "Basics",
   about = "the standard Vim keys",
+  vim = true,
   exercises = {
     {
       id = "insert",

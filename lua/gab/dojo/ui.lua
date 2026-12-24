@@ -175,9 +175,9 @@ local function tag(s)
   if s.mode == "exam" and se then
     return ("exam %d/%d"):format(se.i, #se.items)
   elseif s.mode == "daily" and se then
-    return ("daily %d/%d"):format(se.i, #se.items)
-  elseif s.mode == "review" and se then
-    return ("review %d/%d"):format(se.i, #se.items)
+    return ("practice %d/%d"):format(se.i, #se.items)
+  elseif s.mode == "drill" and se then
+    return ("more practice %d/%d"):format(se.i, #se.items)
   elseif s.mode == "ghost" then
     return "ghost race"
   end
@@ -397,6 +397,12 @@ function M.result(s)
     b.add("")
     b.keys("  You   ", mine, flags(extra, "DojoExtra"), width)
     b.keys("  Par   ", best, flags(missing, "DojoMissing"), width, "DojoDim")
+    -- The coach stays out of exams.
+    local tip = s.ex.chapter.vim and s.mode ~= "exam" and require("gab.dojo.coach").missed(mine, best)
+    if tip then
+      b.add("")
+      b.wrap(tip, width - 2, "DojoTip", "  ")
+    end
   end
   chapter_news(b, s)
   b.add("")
@@ -470,8 +476,8 @@ function M.summary(se, time)
   local b = M.builder()
   b.add("")
   local title = se.kind == "exam" and ("Exam · " .. se.chapter.title)
-    or se.kind == "daily" and "Daily practice"
-    or "Review"
+    or se.kind == "daily" and "Practice of the day"
+    or "More practice"
   b.add("  " .. title, "DojoTitle")
   b.add("")
   for i, item in ipairs(se.items) do
@@ -489,6 +495,14 @@ function M.summary(se, time)
       b.add("  Time is up. Try the exam again.", "DojoExtra")
     elseif passed then
       b.add("  Exam passed!", "DojoDone")
+      if not se.record or time < se.record then
+        b.add(
+          "  New record: " .. M.clock(time) .. (se.record and (" (before: %s)"):format(M.clock(se.record)) or ""),
+          "DojoNext"
+        )
+      else
+        b.add("  Record: " .. M.clock(se.record), "DojoDim")
+      end
     else
       b.add("  Not passed: every exercise needs two stars or more, without help.", "DojoExtra")
     end
@@ -499,7 +513,7 @@ function M.summary(se, time)
     local n = progress.streak()
     b.add(("  Done for today. Streak: %d day%s"):format(n, n == 1 and "" or "s"), "DojoDone")
   elseif se.kind == "daily" then
-    b.add("  Some exercises are not done: the daily practice is still open.", "DojoDim")
+    b.add("  Some exercises are not done: the practice of the day is still open.", "DojoDim")
   end
   b.add("")
   b.add("  d dashboard   q close  ", "DojoKey")

@@ -148,7 +148,8 @@ local lazygit_ready = {
       vim.api.nvim_chan_send(vim.b.terminal_job_id, "\r")
       return false
     end
-    return text:find("Files", 1, true) ~= nil
+    -- The panel title shows before the files load, and a key before them stages nothing.
+    return text:find("notes.md", 1, true) ~= nil and text:find("price.lua", 1, true) ~= nil
   end,
   timeout = 20000,
 }

@@ -33,7 +33,18 @@ return {
     "folke/snacks.nvim",
     opts = function(_, opts)
       local keys = opts.dashboard.preset.keys
-      table.insert(keys, #keys, { icon = "󰌌 ", key = "d", desc = "Dojo", action = ":Dojo" })
+      -- A function runs when the dashboard shows, not at every start.
+      table.insert(keys, #keys, function()
+        local dojo = require("gab.dojo.progress").summary()
+        local desc = "Dojo"
+        if dojo.streak > 0 then
+          desc = desc .. (" · %d day%s in a row"):format(dojo.streak, dojo.streak == 1 and "" or "s")
+        end
+        if dojo.due > 0 then
+          desc = desc .. (" · %d to review"):format(dojo.due)
+        end
+        return { icon = "󰌌 ", key = "d", desc = desc, action = ":Dojo" }
+      end)
     end,
   },
 }
