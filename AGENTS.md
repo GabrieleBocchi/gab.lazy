@@ -61,10 +61,17 @@ Never run plugins or Mason against the user's `~/.local/share/nvim`: use
   (GabrieleBocchi/.dotfiles, `home/.chezmoidata/system.yaml`).
 - The Dojo teaches this config. A change to keymaps, plugins, extras or
   options can break an exercise or make it wrong: update the exercises in
-  `lua/gab/dojo/chapters/`. `tests/test_dojo.lua` plays every solution and
-  fails when it does not reach the goal within par. Add exercises for new
-  keys that are worth practice.
+  `lua/gab/dojo/chapters/`. `tests/test_dojo.lua` plays every solution, also
+  with the texts of two seeds when an exercise has `vary`, and fails when it
+  does not reach the goal within par. A new `<leader>` key needs an exercise,
+  or an entry with the reason in `M.skip` of `lua/gab/dojo/coverage.lua`.
 - The Dojo loads only on its first use. Do not require `gab.dojo` at startup.
+- An exercise changes only its own tab. When its setup must change the state
+  of the user, like an option of a plugin, it undoes the change with
+  `ctx.on_stop`. The session gives back the registers, the command and search
+  histories, the quickfix lists and the picker to resume. Notifications are fine.
+- `DOJO_TEST_ONLY=code,git scripts/test --no-sync tests/test_dojo.lua` plays
+  the solutions of these chapters only.
 - Lua style: StyLua (`stylua.toml`), 2 spaces, 120 columns. Comments explain
   why, not what.
 

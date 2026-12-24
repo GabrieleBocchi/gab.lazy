@@ -1,27 +1,20 @@
 -- Types the solution of an exercise, as a person would. The tests use it, and so does "watch".
 local M = {}
 
----@param keys string keys in Vim notation, like "dw" or "<leader>ff"
----@return string[]
-function M.split(keys)
-  local out, i = {}, 1
-  while i <= #keys do
-    local special = keys:match("^<[%w%-]+>", i)
-    local token = special or keys:sub(i, i)
-    out[#out + 1] = token
-    i = i + #token
-  end
-  return out
-end
-
 local function feed(token)
   vim.api.nvim_feedkeys(vim.keycode(token), "mt", false)
 end
 
 ---@alias gab.dojo.Step string|fun():string|{ wait: fun():boolean, timeout?: integer }
 
+---@class gab.dojo.PlayOpts
+---@field delay? integer ms between keys; 0 types each string step at once
+---@field active? fun():boolean stop when it returns false
+---@field done? fun(ok: boolean, err?: string)
+---@field on_key? fun(keys: string) each key or string step, before it goes in
+
 ---@param steps gab.dojo.Step[]
----@param opts { delay?: integer, active?: fun():boolean, done?: fun(ok: boolean, err?: string) }
+---@param opts? gab.dojo.PlayOpts
 function M.play(steps, opts)
   opts = opts or {}
   local delay = opts.delay or 0
@@ -29,7 +22,7 @@ function M.play(steps, opts)
   for _, step in ipairs(steps) do
     -- Without a delay, the keys of a step go in at once: Neovim never waits for the rest of a command.
     if type(step) == "string" and delay > 0 then
-      vim.list_extend(queue, M.split(step))
+      vim.list_extend(queue, require("gab.dojo.util").split(step))
     else
       queue[#queue + 1] = step
     end
@@ -40,6 +33,12 @@ function M.play(steps, opts)
     if opts.done then
       opts.done(ok, err)
     end
+  end
+  local function send(keys)
+    if opts.on_key then
+      opts.on_key(keys)
+    end
+    feed(keys)
   end
   local next_step
   local function later(fn, ms)
@@ -57,11 +56,11 @@ function M.play(steps, opts)
       return finish(true)
     end
     if type(step) == "string" then
-      feed(step)
+      send(step)
       return later(next_step, delay)
     end
     if type(step) == "function" then
-      feed(step())
+      send(step())
       return later(next_step, delay)
     end
     local start = vim.uv.now()

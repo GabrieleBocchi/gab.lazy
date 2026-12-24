@@ -5,20 +5,27 @@ local M = {}
 ---@field id string chapter and name, like "basics.words"
 ---@field title string
 ---@field goal string
----@field keys string[] the keys that the exercise teaches
----@field maps? string[] the keys from the config that the exercise needs; the tests check that they exist
+---@field keys string[] the keys that the exercise teaches; `:Dojo keys` and the coverage test read them
+---@field maps? string[] the keys from the config that the exercise needs ("mode:lhs", default n); the tests check that they exist
 ---@field par integer the keys of the best solution
 ---@field hints? string[] first the idea, then the keys
 ---@field solution gab.dojo.Step[]
----@field file? string the file to change or to start from
+---@field help? string a :help tag about the keys of the exercise
+---@field text? string the content of file
+---@field file? string the file to change or to start from; default "practice.txt" when text is set
 ---@field files? table<string, string> the sandbox files, by relative path
 ---@field open? string[] the files to open, the last one in front; default: { file }
 ---@field cursor? integer[] row from 1, column from 0
 ---@field target? string|fun(ctx: table): string the content that file must have
 ---@field check? fun(ctx: table): boolean the goal, when it is not a content
----@field setup? fun(ctx: table)
+---@field setup? fun(ctx: table) runs when the files and the first commit exist, before the exercise tab opens
+---@field after? fun(ctx: table) runs when the files are open, before the keys count
+---@field vary? fun(rng: gab.dojo.Rng): table fields of a new text for a seed: text, target, cursor, solution, par…
 ---@field git? boolean make the sandbox a git repository
+---@field slow? number seconds more in an exam, for a tool that takes time to start
 ---@field challenge? boolean the last exercise of a chapter: no hints, and it unlocks the next chapter
+---@field lesson? boolean no check: the user tries the keys and marks it done
+---@field lab? boolean the free sandbox of :Dojo lab
 ---@field chapter gab.dojo.Chapter
 ---@field index integer
 
@@ -29,11 +36,33 @@ local M = {}
 ---@field exercises gab.dojo.Exercise[]
 ---@field index integer
 
-M.chapter_ids = { "basics", "edit", "find" }
+M.chapter_ids =
+  { "basics", "motions", "edit", "find", "windows", "code", "git", "search", "tools", "debug", "langs", "ai" }
+
+-- Each belt needs the exams of its chapters and of every belt before it.
+M.belts = {
+  { name = "White", chapters = {} },
+  { name = "Yellow", chapters = { "basics" } },
+  { name = "Orange", chapters = { "motions", "edit" } },
+  { name = "Green", chapters = { "find", "windows" } },
+  { name = "Blue", chapters = { "code", "git" } },
+  { name = "Brown", chapters = { "search", "tools" } },
+  { name = "Black", chapters = { "debug", "langs" } },
+}
+
+-- An exam picks this many exercises of the chapter.
+M.exam_size = 5
 
 local chapters ---@type gab.dojo.Chapter[]?
 local by_id = {} ---@type table<string, gab.dojo.Exercise>
-local queue = {} ---@type string[]
+
+local function progress()
+  return require("gab.dojo.progress")
+end
+
+local function series()
+  return require("gab.dojo.series")
+end
 
 ---@return gab.dojo.Chapter[]
 function M.chapters()
@@ -45,12 +74,21 @@ function M.chapters()
     local ch = require("gab.dojo.chapters." .. id)
     ch.id, ch.index = id, i
     for j, ex in ipairs(ch.exercises) do
+      ex.id = id .. "." .. ex.id
       ex.chapter, ex.index = ch, j
       by_id[ex.id] = ex
     end
     chapters[i] = ch
   end
   return chapters
+end
+
+function M.chapter(id)
+  for _, ch in ipairs(M.chapters()) do
+    if ch.id == id then
+      return ch
+    end
+  end
 end
 
 function M.ids()
@@ -69,7 +107,7 @@ function M.get(id)
 end
 
 local function done(ex)
-  return require("gab.dojo.progress").done(ex.id)
+  return progress().done(ex.id)
 end
 
 local function challenge_done(ch)
@@ -81,13 +119,25 @@ local function challenge_done(ch)
   return true
 end
 
+-- Open when the challenge before it is done; a chapter stays open once you have done one of its exercises.
 function M.unlocked(ch)
-  return ch.index == 1 or challenge_done(M.chapters()[ch.index - 1])
+  if ch.index == 1 or challenge_done(M.chapters()[ch.index - 1]) then
+    return true
+  end
+  for _, ex in ipairs(ch.exercises) do
+    if done(ex) then
+      return true
+    end
+  end
+  return false
 end
 
 -- The challenge of a chapter is open as soon as the chapter before is open: pass it to skip ahead.
 function M.available(ex)
   local ch = ex.chapter
+  if done(ex) then
+    return true
+  end
   if ex.challenge then
     return ch.index == 1 or M.unlocked(M.chapters()[ch.index - 1])
   end
@@ -105,18 +155,52 @@ function M.next_exercise(ch)
   end
 end
 
-function M.start(id)
+-- The exercises with a check, for exams and reviews.
+function M.drills(ch)
+  return vim.tbl_filter(function(ex)
+    return not ex.lesson
+  end, ch.exercises)
+end
+
+function M.has_exam(ch)
+  return #M.drills(ch) >= 3
+end
+
+function M.exam_open(ch)
+  return M.has_exam(ch) and challenge_done(ch) and M.unlocked(ch)
+end
+
+---@return integer index of the belt in M.belts
+function M.belt()
+  local belt = 1
+  for i, b in ipairs(M.belts) do
+    for _, id in ipairs(b.chapters) do
+      local ch = M.chapter(id)
+      if ch and M.has_exam(ch) and not (progress().exam(id) or {}).passed then
+        return belt
+      end
+    end
+    belt = i
+  end
+  return belt
+end
+
+---@param id string
+---@param opts? gab.dojo.StartOpts
+function M.start(id, opts)
   local ex = M.get(id)
   if not ex then
     return vim.notify("No dojo exercise " .. id, vim.log.levels.ERROR)
   end
-  return require("gab.dojo.session").start(ex)
+  if not (opts and opts.series) then
+    series().cancel()
+  end
+  return require("gab.dojo.session").start(ex, opts)
 end
 
 function M.next()
-  local id = table.remove(queue, 1)
-  if id then
-    return M.start(id)
+  if series().current then
+    return series().advance()
   end
   local ex = M.next_exercise()
   if ex then
@@ -126,77 +210,273 @@ function M.next()
   vim.notify("Every exercise is done. Come back for the review.", vim.log.levels.INFO)
 end
 
+local function seeded(ids)
+  return vim.tbl_map(function(id)
+    return { id = id, seed = series().seed() }
+  end, ids)
+end
+
 function M.review()
-  queue = vim.list_slice(require("gab.dojo.progress").due(M.ids()), 1, 5)
-  if #queue == 0 then
+  local ids = vim.list_slice(progress().due(M.ids()), 1, 5)
+  if #ids == 0 then
     return vim.notify("Nothing to review today.", vim.log.levels.INFO)
   end
-  M.next()
+  series().begin("review", seeded(ids))
+end
+
+-- Five minutes a day: the due reviews, one new exercise, and the weakest ones.
+function M.daily()
+  local items, seen = {}, {}
+  local function add(id, seed)
+    if #items < 5 and not seen[id] then
+      seen[id] = true
+      items[#items + 1] = { id = id, seed = seed }
+    end
+  end
+  for _, id in ipairs(vim.list_slice(progress().due(M.ids()), 1, 3)) do
+    add(id, series().seed())
+  end
+  local new = M.next_exercise()
+  if new then
+    add(new.id)
+  end
+  local weak = vim.tbl_filter(function(id)
+    local p = progress().get(id)
+    return p and p.done and not p.lesson
+  end, M.ids())
+  table.sort(weak, function(a, b)
+    local pa, pb = progress().get(a), progress().get(b)
+    if pa.stars ~= pb.stars then
+      return pa.stars < pb.stars
+    end
+    return (pa.last or 0) < (pb.last or 0)
+  end)
+  for _, id in ipairs(weak) do
+    add(id, series().seed())
+  end
+  if #items == 0 then
+    return vim.notify("Nothing to practise yet.", vim.log.levels.INFO)
+  end
+  series().begin("daily", items)
+end
+
+---@param id? string a chapter; default: the chapter of the current exercise, or the last open exam
+function M.exam(id)
+  local ch = id and M.chapter(id)
+  if id and not ch then
+    return vim.notify("No dojo chapter " .. id, vim.log.levels.ERROR)
+  end
+  if not ch then
+    local s = require("gab.dojo.session").current
+    ch = s and M.has_exam(s.ex.chapter) and s.ex.chapter or nil
+  end
+  if not ch then
+    for _, c in ipairs(M.chapters()) do
+      if M.exam_open(c) then
+        ch = c
+      end
+    end
+  end
+  if not ch then
+    return vim.notify("Pass a chapter challenge to open its exam.", vim.log.levels.WARN)
+  end
+  if not M.has_exam(ch) then
+    return vim.notify(ch.title .. " has no exam.", vim.log.levels.WARN)
+  end
+  if not M.exam_open(ch) then
+    return vim.notify("Pass the challenge of " .. ch.title .. " to open its exam.", vim.log.levels.WARN)
+  end
+  local rng = require("gab.dojo.util").rng(series().seed())
+  local items = vim.tbl_map(function(ex)
+    return { id = ex.id, seed = series().seed() }
+  end, rng.sample(M.drills(ch), M.exam_size))
+  series().begin("exam", items, { chapter = ch, limit = series().time_limit(items) })
+end
+
+-- Race against the best run of an exercise, on the same text.
+function M.ghost(id)
+  local s = require("gab.dojo.session").current
+  id = id or (s and s.ex.id)
+  local ghost = id and progress().ghost(id)
+  if not ghost then
+    return vim.notify("No ghost yet: finish the exercise without help first.", vim.log.levels.WARN)
+  end
+  M.start(id, { seed = ghost.seed, mode = "ghost" })
 end
 
 function M.restart()
   local s = require("gab.dojo.session").current
-  if s then
-    M.start(s.ex.id)
+  if not s then
+    return
   end
+  if s.ex.lab then
+    return M.lab()
+  end
+  if s.series and series().current == s.series then
+    return series().retry()
+  end
+  M.start(s.ex.id, { seed = s.run.seed, mode = s.mode == "watch" and "practice" or s.mode })
 end
 
 function M.quit()
-  queue = {}
+  series().cancel()
   require("gab.dojo.session").stop()
 end
 
 function M.open()
-  require("gab.dojo.ui").dashboard()
+  require("gab.dojo.views").dashboard()
 end
 
 function M.hint()
-  local hint = require("gab.dojo.session").hint()
-  if not hint then
+  local hint, why = require("gab.dojo.session").hint()
+  if why == "off" then
+    vim.notify("No hints in exams and challenges.", vim.log.levels.INFO)
+  elseif why == "none" then
+    vim.notify("This exercise has no hints.", vim.log.levels.INFO)
+  elseif why == "used" then
     vim.notify("No more hints. Watch the solution from the menu.", vim.log.levels.INFO)
   end
+end
+
+local function has_tag(tag)
+  return vim.tbl_contains(vim.fn.getcompletion(tag, "help"), tag)
+end
+
+-- lazy.nvim adds the docs of a plugin to the help only when it loads the plugin: load the plugin
+-- whose docs have the tag.
+---@return boolean found
+function M.find_help(tag)
+  if has_tag(tag) then
+    return true
+  end
+  local ok, config = pcall(require, "lazy.core.config")
+  if not ok then
+    return false
+  end
+  local mark = "*" .. tag .. "*"
+  for name, plugin in pairs(config.plugins) do
+    for _, file in ipairs(vim.fn.glob(plugin.dir .. "/doc/*.txt", false, true)) do
+      local f = io.open(file, "r")
+      local text = f and f:read("*a") or ""
+      if f then
+        f:close()
+      end
+      if text:find(mark, 1, true) then
+        require("lazy").load({ plugins = { name } })
+        if not vim.uv.fs_stat(plugin.dir .. "/doc/tags") then
+          pcall(vim.cmd.helptags, vim.fn.fnameescape(plugin.dir .. "/doc"))
+        end
+        return has_tag(tag)
+      end
+    end
+  end
+  return false
+end
+
+---@param ex? gab.dojo.Exercise default: the current one
+function M.help(ex)
+  local s = require("gab.dojo.session").current
+  ex = ex or (s and s.ex)
+  if not (ex and ex.help) then
+    return vim.notify("This exercise has no help page.", vim.log.levels.INFO)
+  end
+  if not M.find_help(ex.help) then
+    return vim.notify("No help page " .. ex.help, vim.log.levels.WARN)
+  end
+  vim.cmd("tab help " .. ex.help)
+  require("gab.dojo.session").drop_tab_dir()
 end
 
 -- <leader>h: the exercise menu in an exercise, else the dashboard.
 function M.menu()
   local session = require("gab.dojo.session")
   local s = session.current
-  if not s or vim.api.nvim_get_current_tabpage() ~= s.tab then
+  if not s or not session.own_tab(s) then
     return M.open()
   end
   local items = {}
-  if not s.ex.challenge then
-    if s.hints < #(s.ex.hints or {}) then
-      items[#items + 1] = { "Show a hint (no stars)", M.hint }
-    end
-    items[#items + 1] = { "Watch the solution", session.watch }
+  local function add(label, fn)
+    items[#items + 1] = { label, fn }
   end
-  vim.list_extend(items, { { "Restart", M.restart }, { "Dashboard", M.open }, { "Quit the dojo", M.quit } })
+  if s.ex.lab then
+    add("Reset the lab", M.lab)
+  elseif s.ex.lesson then
+    add("Mark the lesson as done", session.complete)
+  elseif s.mode ~= "exam" and not s.ex.challenge then
+    if s.hints < #(s.run.hints or {}) then
+      add("Show a hint (no stars)", M.hint)
+    end
+    add("Watch the solution", session.watch)
+  end
+  if s.ex.help then
+    add("Read the help: " .. s.ex.help, M.help)
+  end
+  if s.mode ~= "exam" and not s.ex.lab then
+    add("Restart", M.restart)
+  end
+  -- The keys of the dashboard start other exercises, and that ends the series.
+  if not (s.series and series().current == s.series) then
+    add("Dashboard", M.open)
+  end
+  if s.series and series().current == s.series and s.series.stop then
+    add("Show the results", M.next)
+  else
+    add(s.mode == "exam" and "Give up the exam" or "Quit the dojo", M.quit)
+  end
+  local resume = session.pause("<leader>h")
   vim.ui.select(items, {
     prompt = s.ex.title,
     format_item = function(item)
       return item[1]
     end,
   }, function(item)
+    resume()
     if item then
       item[2]()
     end
   end)
 end
 
+function M.lab()
+  series().cancel()
+  require("gab.dojo.lab").start()
+end
+
 local commands = {
-  start = M.start,
+  start = function(id)
+    if id then
+      return M.start(id)
+    end
+    require("gab.dojo.pick").exercises()
+  end,
   next = M.next,
   review = M.review,
+  daily = M.daily,
+  exam = M.exam,
+  ghost = M.ghost,
   hint = M.hint,
+  help = function()
+    M.help()
+  end,
   watch = function()
     require("gab.dojo.session").watch()
   end,
+  done = function()
+    require("gab.dojo.session").complete()
+  end,
   restart = M.restart,
   quit = M.quit,
+  stats = function()
+    require("gab.dojo.views").stats()
+  end,
+  keys = function()
+    require("gab.dojo.pick").keys()
+  end,
+  lab = M.lab,
 }
 
 function M.command(opts)
+  require("gab.dojo.session").uncount_cmdline()
   local name, arg = opts.fargs[1], opts.fargs[2]
   if not name then
     return M.open()
@@ -211,18 +491,25 @@ end
 function M.complete(_, line)
   local args = vim.split(line, "%s+")
   if #args <= 2 then
-    return vim.tbl_keys(commands)
+    local names = vim.tbl_keys(commands)
+    table.sort(names)
+    return names
   end
-  if args[2] == "start" then
+  if args[2] == "start" or args[2] == "ghost" then
     return M.ids()
+  end
+  if args[2] == "exam" then
+    return vim.tbl_map(function(ch)
+      return ch.id
+    end, vim.tbl_filter(M.has_exam, M.chapters()))
   end
   return {}
 end
 
----@return { id: string, done: boolean, keys: integer, result?: table }?
+---@return { id: string, done: boolean, keys: integer, mode: string, seed?: integer, result?: table }?
 function M.status()
   local s = require("gab.dojo.session").current
-  return s and { id = s.ex.id, done = s.done, keys = s.keys, result = s.result }
+  return s and { id = s.ex.id, done = s.done, keys = s.keys, mode = s.mode, seed = s.run.seed, result = s.result }
 end
 
 return M

@@ -23,7 +23,6 @@ local project = {
 }
 
 local function ex(e)
-  e.id = "find." .. e.id
   e.files = project
   e.git = true
   e.open = e.open or { "README.md" }
@@ -39,7 +38,7 @@ local function shows(source, pattern)
   return {
     wait = function()
       local p = picker(source)
-      local item = p and not p:is_active() and p:current()
+      local item = p and require("gab.dojo.util").settled(p) and p:current()
       return item and ((item.file or "") .. " " .. (item.text or "")):find(pattern) ~= nil
     end,
   }
@@ -79,14 +78,16 @@ return {
       id = "files",
       title = "Find a file",
       goal = "Open src/client/view.lua with the file picker.",
-      keys = { "<leader><space>" },
-      maps = { "<leader><space>" },
+      keys = { "<leader><space>", "<leader>ff", "<leader>fF", "<leader>fg" },
+      maps = { "<leader><space>", "<leader>ff", "<leader>fF", "<leader>fg" },
       check = function(ctx)
         return ctx.current() == "src/client/view.lua"
       end,
       par = 7,
+      help = "snacks.nvim-picker-sources-files",
       hints = {
-        "Space Space finds files in the project. Type a part of the name, then Enter.",
+        "Space Space finds files in the project. Type a part of the name, then Enter. Space f f does the same, "
+          .. "Space f F searches from the current directory, Space f g only the files of git.",
         "<Space> <Space> v i e w <CR>",
       },
       solution = { "<leader><space>", opened("files"), "view", shows("files", "view%.lua"), "<CR>" },
@@ -101,6 +102,7 @@ return {
         return ctx.current() == "src/server/handler.lua" and ctx.line():find("retry") ~= nil
       end,
       par = 8,
+      help = "snacks.nvim-picker-sources-grep",
       hints = { "Space / searches the text of all the files, as you type.", "<Space> / r e t r y <CR>" },
       solution = { "<leader>/", opened("grep"), "retry", shows("grep", "handler"), "<CR>" },
     }),
@@ -108,14 +110,19 @@ return {
       id = "buffers",
       title = "Switch buffers",
       goal = "Go back to docs/notes.md, which is open already.",
-      keys = { "<leader>," },
-      maps = { "<leader>," },
+      keys = { "<leader>,", "<leader>fb", "<leader>fB" },
+      maps = { "<leader>,", "<leader>fb", "<leader>fB" },
       open = { "docs/notes.md", "src/client/view.lua", "src/util/strings.lua", "src/server/handler.lua" },
       check = function(ctx)
         return ctx.current() == "docs/notes.md"
       end,
       par = 5,
-      hints = { "Space , lists the open buffers. Two letters are often enough.", "<Space> , n o <CR>" },
+      help = "snacks.nvim-picker-sources-buffers",
+      hints = {
+        "Space , lists the open buffers, like Space f b. Space f B lists the hidden ones too. Two letters are "
+          .. "often enough.",
+        "<Space> , n o <CR>",
+      },
       solution = { "<leader>,", opened("buffers"), "no", shows("buffers", "notes"), "<CR>" },
     }),
     ex({
@@ -128,6 +135,7 @@ return {
         return #ctx.wins() == 2 and shown(ctx, "README.md") and ctx.current() == "src/server/router.lua"
       end,
       par = 6,
+      help = "snacks-picker",
       hints = {
         "In the picker, Ctrl+v opens the file in a vertical split and Ctrl+s in a horizontal one.",
         "<Space> <Space> r o u <C-v>",
@@ -140,10 +148,11 @@ return {
       goal = 'Put every "FIX" of the project in the quickfix list.',
       keys = { "<leader>/", "<C-q>" },
       maps = { "<leader>/" },
-      check = function()
-        return #vim.fn.getqflist() == 3
+      check = function(ctx)
+        return #ctx.quickfix() == 3
       end,
       par = 6,
+      help = "quickfix",
       hints = {
         "In the picker, Ctrl+q sends the selected results, or all of them, to the quickfix list.",
         "<Space> / F I X <C-q>",
@@ -155,7 +164,7 @@ return {
         {
           wait = function()
             local p = picker("grep")
-            return p and not p:is_active() and p:count() == 3
+            return p and require("gab.dojo.util").settled(p) and p:count() == 3
           end,
         },
         "<C-q>",
@@ -171,6 +180,7 @@ return {
         return ctx.current() == "build/output.log"
       end,
       par = 10,
+      help = "snacks.nvim-picker-sources-files",
       hints = {
         "In the picker, Alt+i shows the ignored files and Alt+h the hidden ones.",
         "<Space> <Space> o u t p u t <A-i> <CR>",
@@ -181,14 +191,16 @@ return {
       id = "explorer-add",
       title = "Create a file",
       goal = "Create todo.md next to README.md with the explorer.",
-      keys = { "<leader>e", "a" },
-      maps = { "<leader>e" },
+      keys = { "<leader>e", "<leader>fe", "<leader>E", "<leader>fE", "a" },
+      maps = { "<leader>e", "<leader>fe", "<leader>E", "<leader>fE" },
       check = function(ctx)
         return ctx.exists("todo.md")
       end,
       par = 11,
+      help = "snacks.nvim-picker-sources-explorer",
       hints = {
-        "Space e opens the explorer on the current file. a adds a file in that directory.",
+        "Space e opens the explorer on the current file, like Space f e. Space E and Space f E open it in the "
+          .. "current directory. a adds a file in that directory.",
         "<Space> e a t o d o . m d <CR>",
       },
       solution = { "<leader>e", shows("explorer", "README"), "a", input, "todo.md<CR>" },
@@ -203,6 +215,7 @@ return {
         return ctx.exists("INTRO.md") and not ctx.exists("README.md")
       end,
       par = 13,
+      help = "snacks.nvim-picker-sources-explorer",
       hints = {
         "In the explorer, r renames the file under the cursor. Ctrl+u clears the old name.",
         "<Space> e r <C-u> I N T R O . m d <CR>",
@@ -219,6 +232,7 @@ return {
         return vim.bo.buftype == "help" and vim.api.nvim_buf_get_name(0):find("flash") ~= nil
       end,
       par = 9,
+      help = "snacks.nvim-picker-sources-help",
       hints = { "Space s h searches the help pages of Neovim and of every plugin.", "<Space> s h f l a s h <CR>" },
       solution = { "<leader>sh", opened("help"), "flash", shows("help", "flash"), "<CR>" },
     }),
@@ -234,6 +248,7 @@ return {
         return ctx.current() == "src/util/strings.lua" and vim.wo.wrap
       end,
       par = 8,
+      help = "snacks.nvim-picker-sources-keymaps",
       hints = { "Space s k searches every key by its description. Enter runs it.", "<Space> s k w r a p <CR>" },
       solution = { "<leader>sk", opened("keymaps"), "wrap", shows("keymaps", "Wrap"), "<CR>" },
     }),
