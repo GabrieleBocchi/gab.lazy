@@ -72,7 +72,7 @@ return {
     ["codelldb"] = { datasource = "github-releases", package = "vadimcn/vscode-lldb", version = "v1.12.3" },
     ["codespell"] = { datasource = "pypi", package = "codespell", version = "2.4.3" },
     ["copilot-language-server"] = { datasource = "npm", package = "@github/copilot-language-server", version = "1.582.0" },
-    ["debugpy"] = { datasource = "pypi", package = "debugpy", version = "1.8.23" },
+    ["debugpy"] = { datasource = "pypi", package = "debugpy", version = "2.0.0a2" },
     ["delve"] = { datasource = "go", package = "github.com/go-delve/delve", version = "v1.28.0" },
     ["docker-compose-language-service"] = { datasource = "npm", package = "@microsoft/compose-language-service", version = "1.0.0" },
     ["dockerfile-language-server"] = { datasource = "npm", package = "dockerfile-language-server-nodejs", version = "0.15.0" },
