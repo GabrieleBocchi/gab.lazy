@@ -1,11 +1,6 @@
 -- The editing plugins of the config: mini.ai, mini.surround, flash, comments and line moves.
-local function ex(e)
-  e.id = "edit." .. e.id
-  e.file = e.file or "practice.txt"
-  e.files = e.files or { [e.file] = e.text }
-  e.text = nil
-  return e
-end
+
+local words = { "apple", "pear", "plum", "lemon", "mango", "peach", "cherry", "melon", "grape", "olive" }
 
 -- flash puts a label after each match: type the label of the match that starts at row, col.
 local function flash_label(row, col)
@@ -43,7 +38,7 @@ return {
   title = "Edit",
   about = "text objects, surround, flash",
   exercises = {
-    ex({
+    {
       id = "quotes",
       title = "Inside any quotes",
       goal = 'Change the text in the quotes to "bye".',
@@ -55,8 +50,21 @@ return {
       par = 7,
       hints = { "q is any quote: ' \" or `. From before the quotes, ci changes the next ones.", "c i q b y e <Esc>" },
       solution = { "ciqbye<Esc>" },
-    }),
-    ex({
+      help = "MiniAi-builtin-textobjects",
+      vary = function(rng)
+        local fn = rng.pick({ "say", "print", "log", "show" })
+        local old = rng.pick({ "hello world", "good morning", "see you", "well done" })
+        local new = rng.pick(words)
+        return {
+          goal = ('Change the text in the quotes to "%s".'):format(new),
+          text = ('%s("%s")\n'):format(fn, old),
+          target = ('%s("%s")\n'):format(fn, new),
+          par = 4 + #new,
+          solution = { ("ciq%s<Esc>"):format(new) },
+        }
+      end,
+    },
+    {
       id = "arguments",
       title = "Arguments",
       goal = "Delete the argument second, with its comma.",
@@ -68,8 +76,18 @@ return {
       par = 3,
       hints = { "a is an argument. aa takes the comma too." },
       solution = { "daa" },
-    }),
-    ex({
+      help = "MiniAi-builtin-textobjects",
+      vary = function(rng)
+        local a, b, c = unpack(rng.sample(words, 3))
+        return {
+          goal = ("Delete the argument %s, with its comma."):format(b),
+          text = ("call(%s, %s, %s)\n"):format(a, b, c),
+          cursor = { 1, #"call(" + #a + 2 },
+          target = ("call(%s, %s)\n"):format(a, c),
+        }
+      end,
+    },
+    {
       id = "next",
       title = "The next pair",
       goal = "Change b to x without moving first.",
@@ -81,8 +99,20 @@ return {
       par = 6,
       hints = { "b is any bracket. n after i or a picks the next one, l the last one.", "c i n b x <Esc>" },
       solution = { "cinbx<Esc>" },
-    }),
-    ex({
+      help = "MiniAi-builtin-textobjects",
+      vary = function(rng)
+        local f, g = unpack(rng.sample({ "foo", "bar", "run", "add", "get", "put" }, 2))
+        local a, b, x = unpack(rng.sample({ "a", "b", "c", "d", "n", "m", "x", "y" }, 3))
+        return {
+          goal = ("Change %s to %s without moving first."):format(b, x),
+          text = ("%s(%s) %s(%s)\n"):format(f, a, g, b),
+          cursor = { 1, #f + 1 },
+          target = ("%s(%s) %s(%s)\n"):format(f, a, g, x),
+          solution = { ("cinb%s<Esc>"):format(x) },
+        }
+      end,
+    },
+    {
       id = "word-parts",
       title = "Parts of a word",
       goal = "Change Case to Big: camelBigWord.",
@@ -94,8 +124,23 @@ return {
       par = 7,
       hints = { "e is a part of a word in camelCase or snake_case.", "c i e B i g <Esc>" },
       solution = { "cieBig<Esc>" },
-    }),
-    ex({
+      help = "MiniAi-builtin-textobjects",
+      vary = function(rng)
+        local function cap(w)
+          return w:sub(1, 1):upper() .. w:sub(2)
+        end
+        local a, b, c, new = unpack(rng.sample(words, 4))
+        return {
+          goal = ("Change %s to %s: %s%s%s."):format(cap(b), cap(new), a, cap(new), cap(c)),
+          text = ("%s%s%s\n"):format(a, cap(b), cap(c)),
+          cursor = { 1, #a },
+          target = ("%s%s%s\n"):format(a, cap(new), cap(c)),
+          par = 4 + #new,
+          solution = { ("cie%s<Esc>"):format(cap(new)) },
+        }
+      end,
+    },
+    {
       id = "functions",
       title = "Whole functions",
       goal = "Delete the function drop, with its body.",
@@ -111,8 +156,9 @@ return {
         "d a f d k",
       },
       solution = { "dafdk" },
-    }),
-    ex({
+      help = "MiniAi-builtin-textobjects",
+    },
+    {
       id = "surround-add",
       title = "Add quotes around a word",
       goal = 'Put zebra in double quotes: "zebra" apple',
@@ -122,10 +168,19 @@ return {
       cursor = { 1, 0 },
       target = '"zebra" apple\n',
       par = 6,
+      help = "MiniSurround.add()",
       hints = { "gsa adds a surrounding around a motion or a text object.", 'g s a i w "' },
       solution = { 'gsaiw"' },
-    }),
-    ex({
+      vary = function(rng)
+        local a, b = unpack(rng.sample(words, 2))
+        return {
+          goal = ('Put %s in double quotes: "%s" %s'):format(a, a, b),
+          text = ("%s %s\n"):format(a, b),
+          target = ('"%s" %s\n'):format(a, b),
+        }
+      end,
+    },
+    {
       id = "surround-change",
       title = "Change and delete surroundings",
       goal = 'Make the first line "hello" and remove the parentheses on the second.',
@@ -135,10 +190,19 @@ return {
       cursor = { 1, 1 },
       target = '"hello"\nworld\n',
       par = 10,
+      help = "MiniSurround.replace()",
       hints = { "gsr replaces a surrounding, gsd deletes it. The cursor must be inside.", "g s r ' \" j g s d )" },
       solution = { "gsr'\"jgsd)" },
-    }),
-    ex({
+      vary = function(rng)
+        local a, b = unpack(rng.sample(words, 2))
+        return {
+          goal = ('Make the first line "%s" and remove the parentheses on the second.'):format(a),
+          text = ("'%s'\n(%s)\n"):format(a, b),
+          target = ('"%s"\n%s\n'):format(a, b),
+        }
+      end,
+    },
+    {
       id = "surround-tag",
       title = "Wrap in a tag",
       goal = "Make it <strong>bold</strong>.",
@@ -149,10 +213,23 @@ return {
       cursor = { 1, 0 },
       target = "<strong>bold</strong>\n",
       par = 13,
+      help = "MiniSurround-builtin-surroundings",
       hints = { "t is a tag: gsa asks for its name.", "g s a i w t s t r o n g <CR>" },
       solution = { "gsaiwtstrong<CR>" },
-    }),
-    ex({
+      vary = function(rng)
+        local word = rng.pick(words)
+        local tag = rng.pick({ "strong", "em", "code", "mark" })
+        local keys = ("gsaiwt%s<CR>"):format(tag)
+        return {
+          goal = ("Make it <%s>%s</%s>."):format(tag, word, tag),
+          text = word .. "\n",
+          target = ("<%s>%s</%s>\n"):format(tag, word, tag),
+          par = 7 + #tag,
+          solution = { keys },
+        }
+      end,
+    },
+    {
       id = "comment",
       title = "Comment lines",
       goal = "Comment out the first two lines.",
@@ -165,8 +242,19 @@ return {
       par = 3,
       hints = { "gc comments a motion: gcj takes this line and the next. gcc is one line." },
       solution = { "gcj" },
-    }),
-    ex({
+      help = "commenting",
+      vary = function(rng)
+        local names = rng.sample({ "a", "b", "c", "d", "x", "y", "n" }, 3)
+        local text = vim.tbl_map(function(n)
+          return ("%s = %d"):format(n, rng.int(1, 9))
+        end, names)
+        return {
+          text = table.concat(text, "\n") .. "\n",
+          target = ("-- %s\n-- %s\n%s\n"):format(text[1], text[2], text[3]),
+        }
+      end,
+    },
+    {
       id = "move",
       title = "Move lines",
       goal = "Put the lines in order: a, b, c.",
@@ -178,8 +266,17 @@ return {
       par = 2,
       hints = { "Alt+j moves the line down, Alt+k up. In visual mode they move the selection." },
       solution = { "<M-j><M-j>" },
-    }),
-    ex({
+      help = ":m",
+      vary = function(rng)
+        local a, b, c = unpack(rng.sample(words, 3))
+        return {
+          goal = ("Put the lines in order: %s, %s, %s."):format(a, b, c),
+          text = ("%s\n%s\n%s\n"):format(c, a, b),
+          target = ("%s\n%s\n%s\n"):format(a, b, c),
+        }
+      end,
+    },
+    {
       id = "flash",
       title = "Jump with flash",
       goal = 'Put the cursor on the word "target", without changing the text.',
@@ -199,8 +296,9 @@ return {
         "s t a, then the label",
       },
       solution = vim.list_extend({ "sta" }, flash_label(3, target_col)),
-    }),
-    ex({
+      help = "flash.nvim.txt",
+    },
+    {
       id = "challenge",
       title = "Clean up a call",
       goal = 'Make the line: -- print("new")',
@@ -213,6 +311,16 @@ return {
       par = 15,
       challenge = true,
       solution = { "gsr'\"ciqnew<Esc>gcc" },
-    }),
+      vary = function(rng)
+        local old, new = unpack(rng.sample(words, 2))
+        return {
+          goal = ('Make the line: -- print("%s")'):format(new),
+          text = ("print('%s')\n"):format(old),
+          target = ('-- print("%s")\n'):format(new),
+          par = 12 + #new,
+          solution = { ("gsr'\"ciq%s<Esc>gcc"):format(new) },
+        }
+      end,
+    },
   },
 }
