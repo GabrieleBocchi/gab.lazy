@@ -38,14 +38,14 @@ end
 ---@field watching boolean
 ---@field done boolean
 ---@field typed string[]
----@field wk gab.dojo.WhichKey
----@field fed string[] keys that a plugin typed, still to come
+---@field cwd string the global directory before the exercise
+---@field fed string[] keys that a plugin typed, still to come: they are not keys of the user
 ---@field shown string[] the keys that "watch" typed so far
 ---@field coach gab.dojo.Coach
 ---@field timeline gab.dojo.Ghost
 ---@field ghost? gab.dojo.Ghost the best run, in a ghost race
 ---@field result? gab.dojo.Result
----@field improved? { first: boolean, best: boolean, ghost: boolean }
+---@field improved? { first: boolean, best: boolean }
 ---@field cmdline? { from: integer, to?: integer } the keys of the last command line
 
 ---@type gab.dojo.Session?
@@ -60,6 +60,8 @@ local timer ---@type uv.uv_timer_t?
 local runs = 0
 local getchar = { getchar = vim.fn.getchar, getcharstr = vim.fn.getcharstr }
 local nvim_input = vim.api.nvim_input
+local nvim_feedkeys = vim.api.nvim_feedkeys
+M.feedkeys = nvim_feedkeys
 local max_events = 600
 
 -- In the temporary directory of this Neovim: outside every project, so no LSP server takes it into its
@@ -138,6 +140,7 @@ function M.resolve(ex, seed)
     "solution",
     "par",
     "hints",
+    "uses",
   }) do
     run[key] = ex[key]
   end
@@ -221,36 +224,32 @@ local function restore_registers(saved, yanked)
   vim.v.searchforward = saved.searchforward
 end
 
--- The commands and searches of the exercise would come back with <Up> in the work of the user.
+-- The commands and searches of the exercise would come back with <Up> in the work of the user, and the
+-- entries of the user would change the results of the history pickers in the exercise.
 local histories = { "cmd", "search" }
 
+---@return table<string, string[]> the entries of each history, oldest first
 local function save_histories()
   local saved = {}
   for _, name in ipairs(histories) do
-    local entries = {}
+    saved[name] = {}
     for i = 1, vim.fn.histnr(name) do
-      entries[vim.fn.histget(name, i)] = true
+      local entry = vim.fn.histget(name, i)
+      if entry ~= "" then
+        table.insert(saved[name], entry)
+      end
     end
-    saved[name] = { nr = vim.fn.histnr(name), entries = entries }
   end
   return saved
 end
 
----@return table<string, string[]> the entries taken out, oldest first
 local function restore_histories(saved)
-  local removed = {}
-  for name, history in pairs(saved) do
-    removed[name] = {}
-    for i = vim.fn.histnr(name), history.nr + 1, -1 do
-      local entry = vim.fn.histget(name, i)
-      -- An entry of the user typed again moves to the end: it stays.
-      if entry ~= "" and not history.entries[entry] then
-        table.insert(removed[name], 1, entry)
-        vim.fn.histdel(name, i)
-      end
+  for _, name in ipairs(histories) do
+    vim.fn.histdel(name)
+    for _, entry in ipairs(saved[name] or {}) do
+      vim.fn.histadd(name, entry)
     end
   end
-  return removed
 end
 
 -- <leader>sR resumes the last picker: one of the exercise would open on the sandbox.
@@ -271,17 +270,41 @@ local function restore_resume(saved)
   end
 end
 
+-- The buffers of the user would be in the buffer pickers and in H and L of the exercise, and <leader>bo
+-- there would delete them.
+---@return integer[] the buffers that were listed
+local function hide_buffers()
+  local hidden = {}
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.bo[buf].buflisted then
+      vim.bo[buf].buflisted = false
+      table.insert(hidden, buf)
+    end
+  end
+  return hidden
+end
+
+local function show_buffers(bufs)
+  for _, buf in ipairs(bufs or {}) do
+    if vim.api.nvim_buf_is_valid(buf) then
+      vim.bo[buf].buflisted = true
+    end
+  end
+end
+
 local function save_user()
   return { registers = save_registers(), histories = save_histories(), qf = qf_save(), resume = save_resume() }
 end
 
 local function leave_exercise(s)
   s.inside = false
-  s.exercise = { registers = save_registers(), qf = qf_save(), resume = save_resume() }
+  s.exercise = { registers = save_registers(), histories = save_histories(), qf = qf_save(), resume = save_resume() }
   qf_restore(s.user.qf)
   restore_registers(s.user.registers, s.yanked)
-  s.exercise.histories = restore_histories(s.user.histories)
+  restore_histories(s.user.histories)
   restore_resume(s.user.resume)
+  s.exercise.buffers = hide_buffers()
+  show_buffers(s.user.buffers)
   s.yanked = {}
 end
 
@@ -290,18 +313,26 @@ local function enter_exercise(s)
   s.user = save_user()
   qf_restore(s.exercise.qf)
   restore_registers(s.exercise.registers, {})
+  restore_histories(s.exercise.histories)
   restore_resume(s.exercise.resume)
-  for name, entries in pairs(s.exercise.histories) do
-    for _, entry in ipairs(entries) do
-      vim.fn.histadd(name, entry)
-    end
-  end
+  s.user.buffers = hide_buffers()
+  show_buffers(s.exercise.buffers)
 end
 
 -- The exercise tab, and the tabs opened from it: they get the directory of the sandbox from :tcd.
+local function within(dir, path)
+  return path == dir or vim.startswith(path, dir .. "/")
+end
+
 local function own_tab(s, tab)
   tab = tab or vim.api.nvim_get_current_tabpage()
-  return tab == s.tab or vim.startswith(vim.fn.getcwd(-1, vim.api.nvim_tabpage_get_number(tab)), s.dir)
+  if tab == s.tab then
+    return true
+  end
+  -- A tab opened from the exercise gets its directory. A :cd there changes the global one, which the tabs
+  -- of the user follow.
+  local nr = vim.api.nvim_tabpage_get_number(tab)
+  return vim.fn.haslocaldir(-1, nr) == 1 and within(s.dir, vim.fn.getcwd(-1, nr))
 end
 M.own_tab = own_tab
 
@@ -353,17 +384,6 @@ local function context(s)
     return vim.tbl_filter(function(win)
       return vim.api.nvim_win_get_config(win).relative == ""
     end, vim.api.nvim_tabpage_list_wins(s.tab))
-  end
-  ---@return string[] the files in the normal windows of the tab, relative to the sandbox
-  function ctx.shown()
-    local out = {}
-    for _, win in ipairs(ctx.wins()) do
-      local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win))
-      if vim.startswith(name, s.dir .. "/") then
-        out[#out + 1] = name:sub(#s.dir + 2)
-      end
-    end
-    return out
   end
   function ctx.lines(rel)
     local buf = vim.fn.bufnr(ctx.path(rel or s.run.file))
@@ -426,7 +446,9 @@ local function passed(s)
   if s.ex.lesson or s.ex.lab then
     return false
   end
-  if vim.api.nvim_get_current_tabpage() ~= s.tab or vim.fn.mode() ~= "n" then
+  -- Plain normal mode: not after an operator, and not while a plugin waits for a key.
+  local mode = vim.api.nvim_get_mode()
+  if vim.api.nvim_get_current_tabpage() ~= s.tab or mode.mode ~= "n" or mode.blocking then
     return false
   end
   -- The cursor of a window of the dojo, like the dashboard, is not the cursor of the exercise.
@@ -441,12 +463,38 @@ local function passed(s)
   return ok and result == true
 end
 
+local function contains(list, seq)
+  for i = 1, #list - #seq + 1 do
+    if vim.deep_equal(vim.list_slice(list, i, i + #seq - 1), seq) then
+      return true
+    end
+  end
+  return false
+end
+
+-- The first key of `uses` that the run did not type: the goal can have other ways.
+---@return string?
+function M.unused(s)
+  for _, entry in ipairs(s.run.uses or {}) do
+    local choices = type(entry) == "table" and entry or { entry }
+    local used = vim.iter(choices):any(function(choice)
+      return contains(s.typed, util.tokens(choice))
+    end)
+    if not used then
+      return choices[1]
+    end
+  end
+end
+
 local function stars(s)
   if s.helped then
     return 0
   end
   local par = s.run.par
-  return s.keys <= par and 3 or s.keys <= par * 2 and 2 or 1
+  local n = s.keys <= par and 3 or s.keys <= par * 2 and 2 or 1
+  -- Each hint takes a star: the last one shows the keys.
+  n = math.min(n, math.max(1, 3 - s.hints))
+  return M.unused(s) and math.min(n, 1) or n
 end
 
 local function stop_watchers()
@@ -456,6 +504,7 @@ local function stop_watchers()
     vim.fn[name] = fn
   end
   vim.api.nvim_input = nvim_input
+  vim.api.nvim_feedkeys = nvim_feedkeys
   if timer then
     timer:stop()
     timer:close()
@@ -584,87 +633,6 @@ local function show_ghost(s)
   end
 end
 
--- A Lua or <Cmd> mapping runs: on_key gets this key, and the typed keys of the mapping.
-local mapping_keys = { ["\128\253g"] = true, ["\128\253h"] = true }
-
-local function map_mode(mode)
-  local m = mode:sub(1, 1)
-  if m == "v" or m == "V" or m == "\22" then
-    return "x"
-  end
-  return mode:sub(1, 2) == "no" and "o" or m
-end
-
----@class gab.dojo.WhichKey what which-key took since its prefix
----@field active? boolean
----@field prefix string[] the count and the register that which-key types again
----@field keys string[] the prefix and the keys that which-key read
----@field pos integer the keys of the replay seen so far
-
--- The keys that the user typed, from one on_key call. which-key takes a prefix like ' or g and reads
--- the next keys itself. Then it runs the mapping, and on_key gets all its keys at once, or it types the
--- keys again, with the count and the register. Both times the keys count once.
----@param wk gab.dojo.WhichKey
----@return string[]
-function M.typed_keys(wk, key, typed, mode)
-  local tokens = util.split(vim.fn.keytrans(typed))
-  if mapping_keys[key] then
-    local map = vim.fn.maparg(vim.fn.keytrans(typed), map_mode(mode), false, true)
-    if map.desc and map.desc:find("^which%-key%-trigger") then
-      -- The default register as which-key sees it: the clipboard only when a clipboard tool works.
-      local cb = vim.g.loaded_clipboard_provider == 2 and vim.o.clipboard or ""
-      local default = cb:find("unnamedplus") and "+" or cb:find("unnamed") and "*" or '"'
-      local prefix = {}
-      if vim.v.count > 0 then
-        vim.list_extend(prefix, util.split(tostring(vim.v.count)))
-      end
-      if vim.v.register ~= default then
-        vim.list_extend(prefix, { '"', vim.v.register })
-      end
-      wk.active, wk.prefix, wk.keys, wk.pos = true, prefix, vim.list_slice(tokens), 0
-      return tokens
-    end
-  end
-  if wk.active then
-    if #tokens > 1 and vim.deep_equal(tokens, wk.keys) then
-      wk.active = false
-      return {}
-    end
-    local replay = vim.list_extend(vim.list_slice(wk.prefix), wk.keys)
-    if vim.deep_equal(vim.list_slice(replay, wk.pos + 1, wk.pos + #tokens), tokens) then
-      wk.pos = wk.pos + #tokens
-      wk.active = wk.pos < #replay
-      return {}
-    end
-    wk.active = false
-  end
-  return tokens
-end
-
--- Keys that a plugin reads with getchar(), like the char of a surround or a flash label: on_key does
--- not get them.
----@param wk gab.dojo.WhichKey
----@param mode string
----@return string[]
-function M.read_keys(wk, chars, mode)
-  local tokens = util.split(vim.fn.keytrans(chars))
-  -- After an operator and in Visual mode, which-key starts with no trigger key, and types the keys
-  -- that it reads again.
-  local which_key = package.loaded["which-key.state"]
-  local reading = which_key and which_key.state
-  local m = map_mode(mode)
-  if reading and chars == "\27" then
-    -- <Esc> closes which-key, and it types nothing again.
-    wk.active = false
-  elseif not wk.active and reading and (m == "o" or m == "x") then
-    wk.active, wk.prefix, wk.keys, wk.pos = true, {}, {}, 0
-  end
-  if wk.active then
-    vim.list_extend(wk.keys, tokens)
-  end
-  return tokens
-end
-
 ---@class gab.dojo.StartOpts
 ---@field seed? integer
 ---@field mode? gab.dojo.Mode
@@ -687,6 +655,8 @@ function M.start(ex, opts)
   end
   if ex.git then
     git(dir, "init", "--quiet")
+    -- The hooks of the user, from a template or a global path, can refuse a commit of the exercise.
+    git(dir, "config", "core.hooksPath", "/dev/null")
     git(dir, "add", "--all")
     git(dir, "commit", "--quiet", "--message", "Start")
   end
@@ -709,12 +679,12 @@ function M.start(ex, opts)
     done = false,
     typed = {},
     last = {},
-    wk = { prefix = {}, keys = {}, pos = 0 },
     fed = {},
     shown = {},
     coach = require("gab.dojo.coach").new(),
     timeline = { time = 0, keys = 0, events = {} },
     user = save_user(),
+    cwd = vim.fn.getcwd(-1, -1),
     inside = true,
     yanked = {},
     cleanup = {},
@@ -728,6 +698,18 @@ function M.start(ex, opts)
     run.setup(context(s))
   end
 
+  -- Format on save would change the text of a goal: <leader>cf still formats.
+  vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
+    group = group,
+    callback = function(ev)
+      if within(dir, vim.api.nvim_buf_get_name(ev.buf)) then
+        vim.b[ev.buf].autoformat = false
+      end
+    end,
+  })
+  -- After the setup: an error there must leave the state of the user as it is.
+  restore_histories({})
+  s.user.buffers = hide_buffers()
   -- A run starts in normal mode, whatever the last run left.
   vim.cmd.stopinsert()
   vim.cmd.tabnew()
@@ -761,6 +743,10 @@ function M.start(ex, opts)
   end
   local function count(tokens, mode)
     for _, token in ipairs(tokens) do
+      -- A click counts once, and scrolling to read the text is no key.
+      if token:find("Release>$") or token:find("Drag>$") or token:find("ScrollWheel") or token:find("MouseMove") then
+        goto continue
+      end
       if s.fed[1] == token then
         table.remove(s.fed, 1)
         goto continue
@@ -796,8 +782,7 @@ function M.start(ex, opts)
   end
   vim.on_key(function(key, typed)
     if typed ~= "" and counting() then
-      local mode = vim.fn.mode()
-      count(M.typed_keys(s.wk, key, typed, mode), mode)
+      count(util.split(vim.fn.keytrans(typed)), vim.fn.mode())
     end
   end, ns)
   vim.api.nvim_create_autocmd({ "CmdlineEnter", "CmdlineLeave" }, {
@@ -814,23 +799,34 @@ function M.start(ex, opts)
       end
     end,
   })
-  -- A plugin can type keys with nvim_input(), like the keymaps picker: they are not keys of the user.
-  vim.api.nvim_input = function(keys)
+  -- A plugin can type keys, like the keymaps picker with nvim_input(). which-key reads the keys after a
+  -- prefix or an operator itself, then types them again as typed keys.
+  local function fed(keys)
     -- A timer of a plugin can call it, and counting() calls functions that a fast event cannot.
     if not vim.in_fast_event() and counting() then
-      vim.list_extend(s.fed, util.split(vim.fn.keytrans(vim.keycode(keys))))
+      vim.list_extend(s.fed, util.split(vim.fn.keytrans(keys)))
     end
+  end
+  vim.api.nvim_input = function(keys)
+    fed(vim.keycode(keys))
     return nvim_input(keys)
   end
+  vim.api.nvim_feedkeys = function(keys, flags, escape_ks)
+    if flags:find("t", 1, true) then
+      fed(keys)
+    end
+    return nvim_feedkeys(keys, flags, escape_ks)
+  end
+  -- A plugin reads some keys with getchar(), like the char of a surround or a flash jump: on_key does not
+  -- get them.
   for name, fn in pairs(getchar) do
     vim.fn[name] = function(...)
       local result = fn(...)
-      -- getchar(1) only looks at the next key.
-      if select("#", ...) == 0 or select(1, ...) ~= 1 then
+      -- getchar(1) only looks at the next key, and a macro gives the keys of its register.
+      if (select("#", ...) == 0 or select(1, ...) ~= 1) and vim.fn.reg_executing() == "" then
         local chars = type(result) == "number" and (result > 0 and vim.fn.nr2char(result) or "") or result
         if type(chars) == "string" and chars ~= "" and counting() then
-          local mode = vim.fn.mode()
-          count(M.read_keys(s.wk, chars, vim.fn.mode(true)), mode)
+          count(util.split(vim.fn.keytrans(chars)), vim.fn.mode())
         end
       end
       return result
@@ -1012,7 +1008,6 @@ function M.hint()
     return nil, "used"
   end
   s.hints = s.hints + 1
-  s.helped = true
   ui().panel(s)
   return hints[s.hints]
 end
@@ -1046,7 +1041,7 @@ end
 -- the ones without a root that only served its files.
 local function stop_clients(dir)
   for _, client in ipairs(vim.lsp.get_clients()) do
-    local own = client.root_dir and vim.startswith(client.root_dir, dir)
+    local own = client.root_dir and within(dir, client.root_dir)
     if not client.root_dir and next(client.attached_buffers) then
       own = true
       for buf in pairs(client.attached_buffers) do
@@ -1116,6 +1111,10 @@ function M.stop()
   end
   -- Closing a picker makes it the one to resume.
   local resume = save_resume()
+  -- Insert mode stays on when its window closes.
+  if own_tab(s) then
+    vim.cmd.stopinsert()
+  end
   -- Only the pickers of the exercise tabs: the user can keep the explorer open in a tab of their own.
   for _, picker in ipairs(_G.Snacks and Snacks.picker.get({ tab = false }) or {}) do
     local win = picker.layout and picker.layout.root and picker.layout.root.win
@@ -1125,6 +1124,19 @@ function M.stop()
   end
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     vim.api.nvim_buf_clear_namespace(buf, ghost_ns, 0, -1)
+  end
+  -- Before the new tab below: its buffer is one of the user.
+  if s.inside then
+    leave_exercise(s)
+  else
+    restore_resume(resume)
+  end
+  -- A file of the user opened in the exercise, like one of the config, stays in the list.
+  for _, buf in ipairs(s.exercise and s.exercise.buffers or {}) do
+    local name = vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) or ""
+    if name ~= "" and not within(s.dir, name) and vim.bo[buf].buftype == "" then
+      vim.bo[buf].buflisted = true
+    end
   end
   local tabs = vim.tbl_filter(function(tab)
     return own_tab(s, tab)
@@ -1144,10 +1156,8 @@ function M.stop()
       pcall(vim.api.nvim_buf_delete, buf, { force = true })
     end
   end
-  if s.inside then
-    leave_exercise(s)
-  else
-    restore_resume(resume)
+  if within(s.dir, vim.fn.getcwd(-1, -1)) then
+    vim.fn.chdir(s.cwd, "global")
   end
   for _, fn in ipairs(s.cleanup) do
     pcall(fn)
@@ -1169,8 +1179,9 @@ end
 
 -- persistence.nvim saves the session when Neovim quits: it must not keep the sandbox, which is gone
 -- at the next start.
+local exit_group = vim.api.nvim_create_augroup("gab_dojo_exit", { clear = true })
 vim.api.nvim_create_autocmd("User", {
-  group = vim.api.nvim_create_augroup("gab_dojo_exit", { clear = true }),
+  group = exit_group,
   pattern = "PersistenceSavePre",
   callback = function()
     require("gab.dojo").quit()
@@ -1178,6 +1189,17 @@ vim.api.nvim_create_autocmd("User", {
       if vim.startswith(vim.api.nvim_buf_get_name(buf), M.root .. "/") then
         pcall(vim.api.nvim_buf_delete, buf, { force = true })
       end
+    end
+  end,
+})
+
+-- ShaDa saves the registers and histories after this: they must be the ones of the user.
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  group = exit_group,
+  callback = function()
+    local s = M.current
+    if s and s.inside then
+      leave_exercise(s)
     end
   end,
 })

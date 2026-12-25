@@ -104,7 +104,7 @@ return {
     ["sqlfluff"] = { datasource = "pypi", package = "sqlfluff", version = "4.6.1" },
     ["stylua"] = { datasource = "github-releases", package = "johnnymorganz/stylua", version = "v2.7.0" },
     ["systemd-lsp"] = { datasource = "github-releases", package = "JFryy/systemd-lsp", version = "v2026.12.03" },
-    ["terraform-ls"] = { version = "v0.39.1" },
+    ["terraform-ls"] = { registry = true },
     ["tinymist"] = { datasource = "github-releases", package = "Myriad-Dreamin/tinymist", version = "v0.15.14" },
     ["tombi"] = { datasource = "github-releases", package = "tombi-toml/tombi", version = "v1.12.3" },
     ["tree-sitter-cli"] = { datasource = "github-releases", package = "tree-sitter/tree-sitter", version = "v0.27.3" },

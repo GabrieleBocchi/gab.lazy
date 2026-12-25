@@ -53,14 +53,8 @@ T["every health check passes with no warnings"] = function()
   child.lua([[require("lazy").load({ plugins = vim.tbl_keys(require("lazy.core.config").plugins) })]])
   h.wait(child, "require('gab.pins').busy == 0", 60000)
   child.cmd("checkhealth")
-  -- The checks fill the buffer asynchronously: wait until it stops growing.
-  local count, stable = -1, 0
-  vim.wait(120000, function()
-    local n = child.lua_get("vim.api.nvim_buf_line_count(0)")
-    stable = n == count and stable + 1 or 0
-    count = n
-    return stable >= 10
-  end, 500)
+  -- The checks fill the buffer asynchronously and set the filetype at the end.
+  eq(h.wait(child, "vim.bo.filetype == 'checkhealth'", 120000), true)
   local lines = child.lua_get("vim.api.nvim_buf_get_lines(0, 0, -1, false)")
   local problems, check, section = {}, "?", ""
   for i, line in ipairs(lines) do

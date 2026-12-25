@@ -23,7 +23,9 @@ end
 
 T["has no errors in the lazy.nvim health check"] = function()
   child.cmd("checkhealth lazy")
+  eq(h.wait(child, "vim.bo.filetype == 'checkhealth'", 30000), true)
   local lines = child.lua_get("vim.api.nvim_buf_get_lines(0, 0, -1, false)")
+  eq(lines[2]:match("^lazy:") ~= nil, true)
   eq(
     vim.tbl_filter(function(line)
       return line:find("ERROR")

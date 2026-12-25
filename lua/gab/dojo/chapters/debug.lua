@@ -361,6 +361,27 @@ return {
       solution = { "19G", at(19), "<leader>db<leader>dc", select_open, "<CR>" },
     },
     {
+      id = "condition",
+      title = "Break on a condition",
+      goal = "Put a breakpoint on line 10, return sum, that stops only when sum is more than 10.",
+      keys = { "<leader>dB" },
+      maps = { "<leader>dB" },
+      help = "dap.set_breakpoint()",
+      files = project("/"),
+      open = { "main.go" },
+      check = function(ctx)
+        local bps = breakpoints(ctx, "main.go")
+        return #bps == 1 and bps[1].line == 10 and (bps[1].condition or ""):find("^%s*sum%s*>%s*10%s*$") ~= nil
+      end,
+      par = 12,
+      slow = 10,
+      hints = {
+        "B asks for a condition in the language of the program, then puts a breakpoint on the line. The program stops there only when the condition is true.",
+        "9 j <Space> d B s u m > 1 0 <CR>",
+      },
+      solution = { "9j", at(10), "<leader>dBsum>10<CR>" },
+    },
+    {
       id = "step",
       title = "Step over and into",
       goal = "The program stops on line 18. Step over this line, then step into total.",
@@ -410,6 +431,7 @@ return {
       help = "dap.run_to_cursor()",
       files = project("/"),
       open = { "main.go" },
+      -- dap-ui makes the window smaller, and splitkeep moves the cursor: a jump by count depends on it.
       after = prepare({ breakpoints = { { line = 6 } }, run = true }),
       check = function(ctx)
         local f = top(ctx)
@@ -429,6 +451,7 @@ return {
       help = "dapui.eval()",
       files = project("/"),
       open = { "main.go" },
+      -- dap-ui makes the window smaller, and splitkeep moves the cursor: it is not always on the stop.
       after = prepare({ breakpoints = { { line = 10 } }, run = true }),
       check = function()
         local win = window("dapui_hover")
@@ -534,10 +557,10 @@ return {
           and #bps == 1
           and (bps[1].condition or ""):find("^%s*p%s*==%s*7%s*$") ~= nil
       end,
-      par = 16,
+      par = 14,
       slow = 30,
       challenge = true,
-      solution = { "8G", at(8), "<leader>dBp == 7<CR><leader>dc", select_open, "<CR>" },
+      solution = { "8G", at(8), "<leader>dBp==7<CR><leader>dc", select_open, "<CR>" },
     },
   },
 }

@@ -39,6 +39,12 @@ function M.load()
         end
       end
       data = decoded
+    else
+      -- The next save would replace the progress with an empty one: keep the file for the user.
+      local bad = path() .. ".bad"
+      vim.uv.fs_rename(path(), bad)
+      vim.notify(("Dojo: the progress file is not valid. It is now %s."):format(bad), vim.log.levels.WARN)
+      stamp = file_stamp()
     end
   end
   return data
@@ -49,8 +55,13 @@ function M.save()
   -- One temporary file per process: two Neovim instances can save at the same time.
   local tmp = ("%s.%d.tmp"):format(path(), vim.uv.os_getpid())
   local file = assert(io.open(tmp, "w"))
-  file:write(vim.json.encode(data or M.load()))
-  file:close()
+  local ok, err = file:write(vim.json.encode(data or M.load()))
+  local closed, close_err = file:close()
+  -- A full disk leaves a short file: it must not replace the progress.
+  if not ok or not closed then
+    os.remove(tmp)
+    error(err or close_err)
+  end
   assert(vim.uv.fs_rename(tmp, path()))
   stamp = file_stamp()
 end
@@ -84,12 +95,12 @@ end
 
 ---@param result gab.dojo.Result
 ---@param ghost? gab.dojo.Ghost the timeline of this run
----@return { first: boolean, best: boolean, ghost: boolean } what the run improved
+---@return { first: boolean, best: boolean } what the run improved
 function M.record(id, result, ghost)
   local d = M.load()
   local entry = d.exercises[id] or {}
   d.exercises[id] = entry
-  local improved = { first = not entry.done, best = false, ghost = false }
+  local improved = { first = not entry.done, best = false }
   local now = os.time()
   entry.done = true
   entry.runs = (entry.runs or 0) + 1
@@ -127,7 +138,6 @@ function M.record(id, result, ghost)
     local old = d.ghosts[id]
     if ghost and (not old or ghost.time < old.time) then
       d.ghosts[id] = ghost
-      improved.ghost = old ~= nil
     end
   end
   entry.stars = entry.stars or 0
@@ -144,7 +154,9 @@ function M.record(id, result, ghost)
     box = box + ((limit and result.time <= limit / 2) and 2 or 1)
   end
   entry.box = math.min(box, #M.intervals)
-  entry.due = now + M.intervals[entry.box] * 86400
+  -- From the start of the day: a run in the evening comes back in the morning.
+  local date = os.date("*t", now)
+  entry.due = os.time({ year = date.year, month = date.month, day = date.day + M.intervals[entry.box], hour = 0 })
   M.save()
   return improved
 end
@@ -216,8 +228,9 @@ function M.exam(chapter)
   return M.load().exams[chapter]
 end
 
-function M.record_daily()
-  M.load().daily[require("gab.dojo.util").day()] = true
+---@param day string
+function M.record_daily(day)
+  M.load().daily[day] = true
   M.save()
 end
 

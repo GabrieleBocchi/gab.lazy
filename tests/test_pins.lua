@@ -64,7 +64,8 @@ T["every requested Mason package has a pin and the pinned version"] = function()
   eq(
     child.lua_get([[vim.iter(vim.tbl_keys(require("gab.pins").requested)):filter(function(name)
       local pin = require("gab.versions").mason[name]
-      return not pin or require("mason-registry").get_package(name):get_installed_version() ~= pin.version
+      local pkg = require("mason-registry").get_package(name)
+      return not pin or pkg:get_installed_version() ~= require("gab.pins").mason_version(pkg, pin)
     end):totable()]]),
     {}
   )

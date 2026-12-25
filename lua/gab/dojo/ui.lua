@@ -203,7 +203,7 @@ local function panel_lines(s)
     head = head .. " · lesson"
   end
   local t = tag(s)
-  b.add(" " .. head .. (t and " · " .. t or ""), "DojoDim")
+  b.wrap(head .. (t and " · " .. t or ""), width - 2, "DojoDim")
   b.add(" " .. ex.title, "DojoTitle")
   b.wrap(s.run.goal, width - 2)
   for i = 1, s.hints do
@@ -381,12 +381,28 @@ function M.result(s)
         diff > 0 and "DojoDone" or "DojoTip"
       )
     end
-    if r.stars < 3 and not r.helped then
+    local unused = not r.helped and require("gab.dojo.session").unused(s)
+    if unused then
+      b.wrap(("The exercise is about %s: without it, one star at most."):format(unused), width - 2, "DojoStar", "  ")
+    elseif s.hints > 0 and not r.helped then
+      b.add(
+        ("  With %s: %s at most"):format(
+          s.hints == 1 and "a hint" or "the hints",
+          ("★"):rep(math.max(1, 3 - s.hints))
+        ),
+        "DojoDim"
+      )
+    elseif r.stars < 3 and not r.helped then
       b.add(("  Three stars at %d keys or less"):format(s.run.par), "DojoDim")
     end
     local mine = s.typed
     local best = util.solution_tokens(s.run.solution)
-    local extra, missing = util.diff(mine, best)
+    -- A run at par found a way as short as the solution: its other keys are no mistake.
+    local short = r.keys <= s.run.par and not unused
+    local extra, missing = {}, {}
+    if not short then
+      extra, missing = util.diff(mine, best)
+    end
     local function flags(set, hl)
       local out = {}
       for i in pairs(set) do
@@ -398,7 +414,7 @@ function M.result(s)
     b.keys("  You   ", mine, flags(extra, "DojoExtra"), width)
     b.keys("  Par   ", best, flags(missing, "DojoMissing"), width, "DojoDim")
     -- The coach stays out of exams.
-    local tip = s.ex.chapter.vim and s.mode ~= "exam" and require("gab.dojo.coach").missed(mine, best)
+    local tip = s.ex.chapter.vim and s.mode ~= "exam" and not short and require("gab.dojo.coach").missed(mine, best)
     if tip then
       b.add("")
       b.wrap(tip, width - 2, "DojoTip", "  ")
@@ -411,15 +427,14 @@ function M.result(s)
     actions = se.stop and "  ⏎ results" or ("  ⏎ next (%d/%d)   q give up"):format(se.i, #se.items)
   elseif s.watching then
     actions = "  ⏎ try it"
-      .. (se and ("   n next (%d/%d)"):format(se.i, #se.items) or "")
-      .. "   d dashboard   q quit"
+      .. (se and ("   n next (%d/%d)   q stop"):format(se.i, #se.items) or "   d dashboard   q quit")
   else
     actions = (se and ("  ⏎ next (%d/%d)"):format(se.i, #se.items) or "  ⏎ next")
       .. "   r retry"
       .. (s.ex.lesson and "" or "   w watch")
       .. (not se and not s.ex.lesson and require("gab.dojo.progress").ghost(s.ex.id) and "   G ghost" or "")
       .. (s.ex.help and "   K help" or "")
-      .. "   d dashboard   q quit"
+      .. (se and "   q stop" or "   d dashboard   q quit")
   end
   b.add(actions .. "  ", "DojoKey")
   local buf = M.centered("result", b, true)
@@ -440,16 +455,27 @@ function M.result(s)
       dojo.next()
     end
   end)
-  -- On the last result, leaving shows the end of the series.
-  M.map(buf, { "q", "<Esc>" }, se and se.stop and dojo.next or dojo.quit)
+  -- Leaving a practice shows its end, also before the last item. Leaving an exam gives it up.
+  local leave = dojo.quit
+  if se and se.stop then
+    leave = dojo.next
+  elseif se and se.kind ~= "exam" then
+    leave = function()
+      require("gab.dojo.series").finish()
+    end
+  end
+  M.map(buf, { "q", "<Esc>" }, leave)
   if se and se.kind == "exam" then
     return
   end
   M.map(buf, { "r" }, dojo.restart)
-  M.map(buf, { "d" }, function()
-    dojo.quit()
-    dojo.open()
-  end)
+  -- The summary of a series has the key: here it would drop the results of the series.
+  if not se then
+    M.map(buf, { "d" }, function()
+      dojo.quit()
+      dojo.open()
+    end)
+  end
   if not s.watching and not s.ex.lesson then
     M.map(buf, { "w" }, function()
       M.close_win("result")

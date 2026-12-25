@@ -37,12 +37,13 @@ local function mapped(lhs)
 end
 
 -- The server has read the project: before that, its code actions find nothing.
-local function diagnosed(text)
+---@param row? integer from 1: the diagnostic of a changed text
+local function diagnosed(text, row)
   return {
     timeout = 30000,
     wait = function()
       for _, d in ipairs(vim.diagnostic.get(0)) do
-        if d.message:find(text, 1, true) then
+        if d.message:find(text, 1, true) and (not row or d.lnum == row - 1) then
           return true
         end
       end
@@ -154,8 +155,9 @@ return {
       goal = "Sort the imports of app.py with ruff.",
       keys = { "<leader>co" },
       file = "app.py",
-      text = python({ "sys", "os" }, { "os", "sys" }),
-      target = python({ "os", "sys" }, { "os", "sys" }),
+      -- Three names in reverse: with two, Alt+j swaps them in one key.
+      text = python({ "sys", "os", "json" }, { "json", "os", "sys" }),
+      target = python({ "json", "os", "sys" }, { "json", "os", "sys" }),
       vary = function(rng)
         local names = rng.sample({ "json", "math", "os", "random", "re", "sys", "time" }, 3)
         local sorted = vim.deepcopy(names)
@@ -259,23 +261,21 @@ return {
       id = "challenge",
       title = "Clean the imports",
       goal = "app.ts imports tax and does not use it, and uses total and does not import it. Fix both.",
-      keys = { "<leader>cM", "<leader>co" },
+      keys = { "dj", "<leader>cM" },
       files = ts_project('import { tax } from "./tax";\n\nconsole.log(total([3, 5]));\n'),
       file = "app.ts",
       target = 'import { total } from "./cart";\n\nconsole.log(total([3, 5]));\n',
       challenge = true,
-      par = 6,
+      -- dj deletes the unused import and the empty line after it: shorter than <leader>co.
+      par = 5,
       slow = 20,
       solution = {
         diagnosed("Cannot find name 'total'"),
         mapped("<leader>cM"),
+        "dj",
+        -- The fix of a missing import reads the diagnostics of the text after dj.
+        diagnosed("Cannot find name 'total'", 1),
         "<leader>cM",
-        {
-          wait = function()
-            return has_line(vim.api.nvim_buf_get_lines(0, 0, -1, false), "%./cart")
-          end,
-        },
-        "<leader>co",
       },
     },
   },

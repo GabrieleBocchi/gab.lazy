@@ -13,8 +13,6 @@ return {
   {
     "xvzc/chezmoi.nvim",
     opts = function(_, opts)
-      -- Option of an older chezmoi.nvim that the extra still sets.
-      opts.notification = nil
       opts.events = { on_watch = { notification = { enable = false } } }
     end,
     -- Replaces the autocmd of the extra, which watches ~/.local/share/chezmoi.

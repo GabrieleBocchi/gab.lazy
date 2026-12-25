@@ -71,7 +71,7 @@ end
 
 -- lua_ls answers only when it has read the workspace: before that, the keys of the LSP do nothing.
 ---@param params? fun(client: vim.lsp.Client): table
----@param text? string the answer must have it: while lua_ls loads the workspace, it answers with a status
+---@param text? string|string[] the answer must have them: while lua_ls loads the workspace, it answers with a status
 local function answers(method, params, text)
   return {
     timeout = 30000,
@@ -85,7 +85,13 @@ local function answers(method, params, text)
       if not (res and res.err == nil and type(res.result) == "table" and not vim.tbl_isempty(res.result)) then
         return false
       end
-      return not text or vim.inspect(res.result):find(text, 1, true) ~= nil
+      local answer = vim.inspect(res.result)
+      for _, t in ipairs(type(text) == "table" and text or { text }) do
+        if not answer:find(t, 1, true) then
+          return false
+        end
+      end
+      return true
     end,
   }
 end
@@ -220,6 +226,19 @@ local function report(typo)
   }, "\n")
 end
 
+-- ]w puts the cursor on the first letter of the typo; xp swaps two letters.
+local typos = { { "pritn", "ft" }, { "prnit", "fn" }, { "pirnt", "l" } }
+
+local function warning(typo)
+  return {
+    goal = ("Jump to the warning and fix the typo: %s must be print."):format(typo[1]),
+    files = project({ ["shop/report.lua"] = report(typo[1]) }),
+    target = report("print"),
+    solution = { diagnostics(vim.diagnostic.severity.WARN), "]w", typo[2] .. "xp" },
+    par = count("]w", typo[2] .. "xp"),
+  }
+end
+
 local messy = table.concat({
   "local M={}",
   "function M.total( items )",
@@ -255,6 +274,9 @@ local function rename(name)
   }
 end
 
+-- The symbol picker matches "Function M.<name>": the letter is in this name only.
+local letters = { cancel = "l", ship = "s", archive = "v" }
+
 local function symbol(name)
   local row
   for i, line in ipairs(orders) do
@@ -268,11 +290,11 @@ local function symbol(name)
       symbols,
       "<leader>ss",
       opened("lsp_symbols"),
-      name,
+      letters[name],
       shows("lsp_symbols", name),
       "<CR>",
     },
-    par = count("<leader>ss", name, "<CR>"),
+    par = count("<leader>ss", letters[name], "<CR>"),
     check = function(ctx)
       return ctx.current() == "shop/orders.lua" and ctx.cursor()[1] == row
     end,
@@ -347,17 +369,23 @@ return {
       check = function(ctx)
         return ctx.current() == "shop/cart.lua" and ctx.line():find("with_tax", 1, true) ~= nil
       end,
-      par = 7,
+      -- The picker lists main.lua first: Neovim sorts the locations by file.
+      par = 4,
       slow = 5,
       hints = {
-        "gr lists every use of the word under the cursor in a picker. Type to filter the list.",
-        "g r c a r t <CR>",
+        "gr lists every use of the word under the cursor in a picker. Ctrl+j and Ctrl+k move in the list, or type to filter it.",
+        "g r <C-j> <CR>",
       },
       solution = {
-        answers("textDocument/definition", nil, "price.lua"),
+        answers("textDocument/references", function(client)
+          local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+          params.context = { includeDeclaration = true }
+          return params
+        end, { "main.lua", "cart.lua" }),
         "gr",
         opened("lsp_references"),
-        "cart",
+        shows("lsp_references", "main%.lua"),
+        "<C-j>",
         shows("lsp_references", "cart"),
         "<CR>",
       },
@@ -395,7 +423,7 @@ return {
         "<Space> c r <C-u> a d d _ t a x <CR>",
       },
       vary = function(rng)
-        return rename(rng.pick({ "taxed", "gross", "add_tax", "with_vat" }))
+        return rename(rng.pick({ "taxed", "gross", "add_tax", "full_price" }))
       end,
     }, rename("add_tax")),
     vim.tbl_extend("force", {
@@ -409,25 +437,13 @@ return {
       cursor = { 1, 0 },
       slow = 5,
       hints = {
-        "]d goes to the next diagnostic, ]w only to warnings, ]e only to errors. Space c d shows the whole message.",
-        "] w c w p r i n t <Esc>",
+        "]d goes to the next diagnostic, ]w only to warnings, ]e only to errors. Space c d shows the whole message. xp swaps two letters.",
+        "] w f t x p",
       },
       vary = function(rng)
-        local typo = rng.pick({ "pritn", "prnit", "pirnt" })
-        return {
-          files = project({ ["shop/report.lua"] = report(typo) }),
-          goal = ("Jump to the warning and fix the typo: %s must be print."):format(typo),
-          target = report("print"),
-        }
+        return warning(rng.pick(typos))
       end,
-    }, {
-      goal = "Jump to the warning and fix the typo: pritn must be print.",
-      files = project({ ["shop/report.lua"] = report("pritn") }),
-      file = "shop/report.lua",
-      target = report("print"),
-      par = 10,
-      solution = { diagnostics(vim.diagnostic.severity.WARN), "]w", "cwprint<Esc>" },
-    }),
+    }, { file = "shop/report.lua" }, warning(typos[1])),
     {
       id = "code-action",
       title = "Code actions",
@@ -442,18 +458,20 @@ return {
         local lines = ctx.lines()
         return has_line(lines, "---@diagnostic disable-next-line: unused-local") and has_line(lines, "local spare = 0")
       end,
-      par = 8,
+      -- lua_ls lists "in the workspace" first, then "on this line".
+      par = 5,
       slow = 5,
       hints = {
-        "Space c a lists the fixes of the LSP for the cursor position. Type to filter, Enter to apply.",
-        "<Space> c a l i n e <CR>",
+        "Space c a lists the fixes of the LSP for the cursor position. Ctrl+j goes down the list, Enter applies.",
+        "<Space> c a <C-j> <CR>",
       },
       solution = {
         diagnostics(vim.diagnostic.severity.HINT),
         "<leader>ca",
         opened("select"),
-        "line",
-        shows("select", "line"),
+        shows("select", "workspace"),
+        "<C-j>",
+        shows("select", "this line"),
         "<CR>",
       },
     },
@@ -481,15 +499,17 @@ return {
       git = true,
       open = { "shop/orders.lua" },
       cursor = { 1, 0 },
+      -- 19G or 5]f is shorter than the picker.
+      uses = { "<leader>ss" },
       slow = 5,
       hints = {
-        "Space s s lists the functions and variables of the file. Type a part of the name.",
-        "<Space> s s r e f u n d <CR>",
+        "Space s s lists the functions and the other symbols of the file. Type a part of the name: one letter can be enough.",
+        "<Space> s s s <CR>",
       },
       vary = function(rng)
-        return symbol(rng.pick({ "cancel", "ship", "archive", "add" }))
+        return symbol(rng.pick({ "cancel", "ship", "archive" }))
       end,
-    }, symbol("refund")),
+    }, symbol("ship")),
     {
       id = "diagnostics",
       title = "Diagnostics of the project",
@@ -504,11 +524,13 @@ return {
       check = function(ctx)
         return ctx.current() == "shop/report.lua" and ctx.cursor()[1] == 6
       end,
-      par = 10,
+      -- Ctrl+^ and ]w are shorter than the picker. The picker shows the warnings before the hints.
+      uses = { { "<leader>sd", "<leader>sD" } },
+      par = 4,
       slow = 5,
       hints = {
-        "Space s d lists the diagnostics of every open file, Space s D only of this file.",
-        "<Space> s d r e p o r t <CR>",
+        "Space s d lists the diagnostics of every open file, the worst first. Space s D lists only the ones of this file.",
+        "<Space> s d <CR>",
       },
       solution = {
         {
@@ -519,7 +541,6 @@ return {
         },
         "<leader>sd",
         opened("diagnostics"),
-        "report",
         shows("diagnostics", "report"),
         "<CR>",
       },
@@ -541,7 +562,7 @@ return {
       par = 6,
       slow = 5,
       hints = {
-        "Trouble keeps a list in a window. Space c s shows the symbols, Space x x the diagnostics, Space x X the diagnostics of this file.",
+        "Trouble keeps a list in a window. Space c s shows the symbols, Space x x the diagnostics, Space x X the diagnostics of this file, Space c S the references and definitions of the word under the cursor.",
         "<Space> c s <Space> x x",
       },
       solution = {

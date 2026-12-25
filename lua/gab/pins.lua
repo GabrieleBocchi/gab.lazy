@@ -68,6 +68,14 @@ function M.spec()
   return specs
 end
 
+-- A package that Renovate cannot track installs the version of the pinned registry.
+function M.mason_version(pkg, pin)
+  if pin.registry then
+    return pkg:get_latest_version()
+  end
+  return assert(pin.version, ("%s has no version"):format(pkg.name))
+end
+
 local function install(pkg, version, cb)
   if pkg:is_installing() then
     local fired = false
@@ -169,12 +177,15 @@ function M.mason_ensure(names, cb)
       elseif not found then
         notify(("Mason package `%s` is not in the registry"):format(name), vim.log.levels.ERROR)
         all_ok = false
-      elseif pkg:get_installed_version() ~= pin.version or not venv_ok(pkg) then
-        pending = pending + 1
-        local started, err = pcall(install, pkg, pin.version, done)
-        if not started then
-          notify(("Failed to install `%s@%s`: %s"):format(name, pin.version, err), vim.log.levels.ERROR)
-          done(false)
+      else
+        local version = M.mason_version(pkg, pin)
+        if pkg:get_installed_version() ~= version or not venv_ok(pkg) then
+          pending = pending + 1
+          local started, err = pcall(install, pkg, version, done)
+          if not started then
+            notify(("Failed to install `%s@%s`: %s"):format(name, version, err), vim.log.levels.ERROR)
+            done(false)
+          end
         end
       end
     end

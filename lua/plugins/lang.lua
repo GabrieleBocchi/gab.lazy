@@ -11,7 +11,6 @@ return {
         "make",
         "phpdoc",
         "requirements",
-        "rst",
       },
     },
   },
@@ -62,12 +61,11 @@ return {
         },
         -- Like YAML: format JSON only with the formatter of the project, so the diffs stay small.
         jsonls = { settings = { json = { format = { enable = false } } } },
-        -- taplo is deprecated in favour of tombi.
-        taplo = { enabled = false },
+        -- nvim-lspconfig deprecates taplo in favour of tombi.
         tombi = {},
         ["*"] = {
           keys = {
-            -- LazyVim maps it to vim.lsp.codelens.refresh, deprecated in Neovim 0.13.
+            -- LazyVim maps it to vim.lsp.codelens.refresh, deprecated in Neovim 0.12.
             {
               "<leader>cC",
               function()
@@ -179,12 +177,4 @@ return {
 
   -- Its ftdetect sets yaml.ansible, so the ft = "yaml" of the extra never loads it on playbooks.
   { "mfussenegger/nvim-ansible", ft = { "yaml.ansible" } },
-
-  -- Removed upstream, but the clangd extra still passes it.
-  {
-    "p00f/clangd_extensions.nvim",
-    opts = function(_, opts)
-      opts.inlay_hints = nil
-    end,
-  },
 }

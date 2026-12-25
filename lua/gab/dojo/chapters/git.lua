@@ -29,7 +29,8 @@ local project = {
 local tax = { "M.tax = 0.2", "M.tax = 0.25" }
 local count = { "    sum = sum + item.price", "    sum = sum + item.price * item.count" }
 local round = { "  return amount * (1 + M.tax)", "  return math.floor(amount * (1 + M.tax))" }
-local debug_line = { "  local sum = 0\n", "  print('debug', #items)\n  local sum = 0\n" }
+-- A changed line, not a new one: dd would throw away a new line in fewer keys than <leader>ghr.
+local debug_line = { "  local sum = 0", "  local sum = 100 -- debug" }
 local prints = {
   "    sum = sum + item.price\n",
   "    sum = sum + item.price\n    print(item)\n    print(sum)\n    print('next')\n",
@@ -81,7 +82,8 @@ local function history(ctx)
   ctx.git("commit", "--quiet", "--all", "--message", "Count the items")
 end
 
--- Waits until gitsigns knows the hunks of the buffer: its keys exist only then.
+-- Waits until gitsigns knows the hunks of the buffer: its keys exist only then. <leader>ghS stages the
+-- hunks that gitsigns knows, so it must wait too after a change.
 local function hunks(n)
   return {
     wait = function()
@@ -166,14 +168,9 @@ local function waits(fn)
   return { wait = fn }
 end
 
+-- Each goal takes one hunk key: a goal of two jumps is shorter with a line number, like 8G.
 local hunk_goals = {
-  {
-    goal = "Put the cursor on the second change of the file.",
-    cursor = { 1, 0 },
-    row = 8,
-    solution = { "]h", at_row(3), "]h" },
-    par = 4,
-  },
+  { goal = "Put the cursor on the next change.", cursor = { 1, 0 }, row = 3, solution = { "]h" }, par = 2 },
   {
     goal = "Put the cursor on the last change of the file.",
     cursor = { 1, 0 },
@@ -282,12 +279,12 @@ return {
         local diff = ctx.git("diff", "--cached")
         return diff:find("item.count", 1, true) ~= nil and diff:find("0.25", 1, true) == nil
       end,
-      par = 8,
+      par = 6,
       hints = {
         "<leader>ghs stages the hunk under the cursor. On a staged hunk, it unstages it. <leader>ghS stages the file.",
-        "] h ] h <leader> g h s",
+        "] H <leader> g h s",
       },
-      solution = { hunks(2), "]h", at_row(3), "]h", at_row(8), "<leader>ghs" },
+      solution = { hunks(2), "]H", at_row(8), "<leader>ghs" },
     }),
     ex({
       id = "reset",
@@ -350,22 +347,13 @@ return {
       check = function(ctx)
         return ctx.git("diff", "--cached", "--name-only") == "notes.md\n"
       end,
-      par = 7,
+      -- git status lists the files by path: notes.md is the first one. The goal needs normal mode.
+      par = 5,
       hints = {
-        "<leader>gs lists the changed files. Tab stages or unstages the file under the cursor. Esc goes back to normal mode.",
+        "<leader>gs lists the changed files. Tab stages or unstages the file under the cursor, Esc closes the picker. Ctrl+j and Ctrl+k move in the list.",
         "<leader>gd lists every changed hunk instead, with the same keys.",
       },
-      solution = {
-        "<leader>gs",
-        opened("git_status"),
-        "no",
-        shows("git_status", "notes"),
-        "<Tab>",
-        waits(function()
-          return git_out("diff", "--cached", "--name-only") == "notes.md\n"
-        end),
-        "<Esc>",
-      },
+      solution = { "<leader>gs", opened("git_status"), shows("git_status", "notes"), "<Tab><Esc>" },
     }),
     ex({
       id = "history",
@@ -379,12 +367,19 @@ return {
       check = function(ctx)
         return ctx.read("price.lua") == price
       end,
-      par = 9,
+      par = 5,
       hints = {
-        "<leader>gf lists the commits of this file. Enter puts the file back as it was in the commit under the cursor.",
+        "<leader>gf lists the commits of this file, the newest first. Enter puts the file back as it was in the commit under the cursor. Ctrl+k on the first item goes to the last one.",
         "<leader>gb lists the commits of the line under the cursor.",
       },
-      solution = { "<leader>gf", opened("git_log_file"), "start", shows("git_log_file", "Start"), "<CR>" },
+      solution = {
+        "<leader>gf",
+        opened("git_log_file"),
+        shows("git_log_file", "Count the items"),
+        "<C-k>",
+        shows("git_log_file", "Start"),
+        "<CR>",
+      },
     }),
     ex({
       id = "log",
@@ -398,12 +393,19 @@ return {
       check = function(ctx)
         return ctx.git("rev-parse", "HEAD") == ctx.git("rev-list", "--max-parents=0", "main")
       end,
-      par = 9,
+      par = 5,
       hints = {
-        "<leader>gl lists the commits of the project. Enter checks out the commit under the cursor. <leader>gL does it for the current directory.",
+        "<leader>gl lists the commits of the project, the newest first. Enter checks out the commit under the cursor. Ctrl+k on the first item goes to the last one. <leader>gL does it for the current directory.",
         "To go back to the newest commit, check out main in lazygit or in a terminal.",
       },
-      solution = { "<leader>gl", opened("git_log"), "start", shows("git_log", "Start"), "<CR>" },
+      solution = {
+        "<leader>gl",
+        opened("git_log"),
+        shows("git_log", "Count the items"),
+        "<C-k>",
+        shows("git_log", "Start"),
+        "<CR>",
+      },
     }),
     ex({
       id = "lazygit",
@@ -473,8 +475,8 @@ return {
     ex({
       id = "challenge",
       title = "Clean up before a commit",
-      goal = "Throw away the debug line, and stage the other change.",
-      keys = { "]h", "<leader>ghr", "<leader>ghs" },
+      goal = "Throw away the debug change, and stage the other change.",
+      keys = { "]h", "<leader>ghr", "<leader>ghS" },
       setup = changed(debug_line, count),
       cursor = { 1, 0 },
       check = function(ctx)
@@ -483,9 +485,9 @@ return {
           and diff:find("item.count", 1, true) ~= nil
           and diff:find("debug", 1, true) == nil
       end,
-      par = 12,
+      par = 10,
       challenge = true,
-      solution = { hunks(2), "]h", at_row(6), "<leader>ghr", hunks(1), "]h", at_row(8), "<leader>ghs" },
+      solution = { hunks(2), "]h", at_row(6), "<leader>ghr", hunks(1), "<leader>ghS" },
     }),
   },
 }

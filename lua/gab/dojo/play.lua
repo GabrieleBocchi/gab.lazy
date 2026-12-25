@@ -1,8 +1,9 @@
 -- Types the solution of an exercise, as a person would. The tests use it, and so does "watch".
 local M = {}
 
+-- The keys of a session skip what plugins type: these are the keys of the user.
 local function feed(token)
-  vim.api.nvim_feedkeys(vim.keycode(token), "mt", false)
+  require("gab.dojo.session").feedkeys(vim.keycode(token), "mt", false)
 end
 
 ---@alias gab.dojo.Step string|fun():string|{ wait: fun():boolean, timeout?: integer }

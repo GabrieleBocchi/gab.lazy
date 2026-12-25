@@ -84,13 +84,13 @@ for name in pairs(pins.requested) do
     if kind == "cargo" and id:find("repository_url=", 1, true) then
       datasource = nil
     end
-    local entry = datasource and { datasource = datasource, package = path, version = version } or { version = version }
+    local entry = datasource and { datasource = datasource, package = path, version = version } or { registry = true }
     -- Renovate cannot compare date versions like 2026-12-18 by default.
     if datasource and version:match("^%d%d%d%d%-%d%d%-%d%d$") then
       entry.versioning = "regex:^(?<major>[0-9]{4})-(?<minor>[0-9]{2})-(?<patch>[0-9]{2})$"
     end
     versions.mason[name] = entry
-    log[#log + 1] = ("+ mason %s %s%s"):format(name, version, datasource and "" or " (not tracked by Renovate)")
+    log[#log + 1] = ("+ mason %s %s%s"):format(name, version, datasource and "" or " (follows the registry)")
   end
 end
 for name in pairs(versions.mason) do
@@ -112,7 +112,8 @@ local function line(key, fields, entry)
   local parts = {}
   for _, field in ipairs(fields) do
     if entry[field] then
-      parts[#parts + 1] = ("%s = %q"):format(field, entry[field])
+      local value = entry[field]
+      parts[#parts + 1] = ("%s = %s"):format(field, type(value) == "string" and ("%q"):format(value) or tostring(value))
     end
   end
   return ("    [%q] = { %s },"):format(key, table.concat(parts, ", "))
@@ -132,7 +133,7 @@ end
 out[#out + 1] = "  },"
 out[#out + 1] = "  mason = {"
 for _, name in ipairs(sorted_keys(versions.mason)) do
-  out[#out + 1] = line(name, { "datasource", "package", "version", "versioning" }, versions.mason[name])
+  out[#out + 1] = line(name, { "datasource", "package", "version", "versioning", "registry" }, versions.mason[name])
 end
 out[#out + 1] = "  },"
 out[#out + 1] = "  tests = {"
