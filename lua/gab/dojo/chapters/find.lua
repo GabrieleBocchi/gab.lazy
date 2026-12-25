@@ -125,7 +125,7 @@ return {
       par = 4,
       help = "snacks.nvim-picker-sources-buffers",
       hints = {
-        "Space , lists the open buffers, like Space f b. Space f B lists the hidden ones too. One letter can be "
+        "Space comma (,) lists the open buffers, like Space f b. Space f B lists the hidden ones too. One letter can be "
           .. "enough: notes.md is the only Markdown buffer.",
         "<Space> , m <CR>",
       },
