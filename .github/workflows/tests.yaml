@@ -15,7 +15,7 @@ env:
   # renovate: datasource=github-releases depName=neovim/neovim
   NVIM_VERSION: "v0.13.0"
   # renovate: datasource=github-releases depName=jesseduffield/lazygit
-  LAZYGIT_VERSION: "v0.68.0"
+  LAZYGIT_VERSION: "v0.69.0"
   # renovate: datasource=github-releases depName=hashicorp/terraform
   TERRAFORM_VERSION: "v1.17.3"
 
