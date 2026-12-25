@@ -644,9 +644,21 @@ end
 -- Keys that a plugin reads with getchar(), like the char of a surround or a flash label: on_key does
 -- not get them.
 ---@param wk gab.dojo.WhichKey
+---@param mode string
 ---@return string[]
-function M.read_keys(wk, chars)
+function M.read_keys(wk, chars, mode)
   local tokens = util.split(vim.fn.keytrans(chars))
+  -- After an operator and in Visual mode, which-key starts with no trigger key, and types the keys
+  -- that it reads again.
+  local which_key = package.loaded["which-key.state"]
+  local reading = which_key and which_key.state
+  local m = map_mode(mode)
+  if reading and chars == "\27" then
+    -- <Esc> closes which-key, and it types nothing again.
+    wk.active = false
+  elseif not wk.active and reading and (m == "o" or m == "x") then
+    wk.active, wk.prefix, wk.keys, wk.pos = true, {}, {}, 0
+  end
   if wk.active then
     vim.list_extend(wk.keys, tokens)
   end
@@ -818,7 +830,7 @@ function M.start(ex, opts)
         local chars = type(result) == "number" and (result > 0 and vim.fn.nr2char(result) or "") or result
         if type(chars) == "string" and chars ~= "" and counting() then
           local mode = vim.fn.mode()
-          count(M.read_keys(s.wk, chars), mode)
+          count(M.read_keys(s.wk, chars, vim.fn.mode(true)), mode)
         end
       end
       return result

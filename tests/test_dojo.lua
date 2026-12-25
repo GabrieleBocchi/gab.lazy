@@ -192,6 +192,16 @@ T["keys that which-key takes count once"] = function()
   child.lua("require('gab.dojo').quit()")
 end
 
+T["keys after an operator count once"] = function()
+  child.lua("require('gab.dojo').start('basics.insert')")
+  local keys =
+    { "y", "y", "y", "w", "y", "t", "o", "2", "y", "e", "y", "i", "w", "d", "<Esc>", "<Esc>", "g", "<Esc>", "<Esc>" }
+  child.type_keys(unpack(keys))
+  h.wait(child, ("#require('gab.dojo.session').current.typed >= %d"):format(#keys), 3000)
+  eq(child.lua_get("require('gab.dojo.session').current.typed"), keys)
+  child.lua("require('gab.dojo').quit()")
+end
+
 T["a hint costs the stars"] = function()
   child.lua("require('gab.dojo').start('basics.join')")
   child.lua("require('gab.dojo').hint()")
