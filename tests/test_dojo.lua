@@ -434,7 +434,7 @@ T["the coach explains a key of the par that the run did not use"] = function()
   child.lua("require('gab.dojo').restart()")
   child.type_keys("A", ";", "<Esc>", "j", "A", ";", "<Esc>", "j", "A", ";", "<Esc>")
   eq(h.wait(child, "require('gab.dojo').status().done"), true)
-  has(text(), ". repeats the last change.")
+  has(text(), "Dot (.) repeats the last change.")
   child.lua("require('gab.dojo').quit()")
   -- Only the commands of the solution: not text objects, keys like ]f, registers or typed text.
   local missed =

@@ -47,7 +47,7 @@ function M.feed(c, key, mode, editing)
   end
   if arrows[key] and mode == "i" and editing then
     c.last, c.count = nil, 0
-    return M.set(c, "Leave insert mode to move with h j k l. Then . does the same change again.")
+    return M.set(c, "Leave insert mode to move with h j k l. Then dot (.) does the same change again.")
   end
   local id = mode .. key
   c.count = c.last == id and c.count + 1 or 1
@@ -60,9 +60,9 @@ end
 
 -- What a key of the best solution does, for a user who did not type it.
 M.keys = {
-  ["."] = ". repeats the last change.",
-  [";"] = "; repeats the last f, t, F or T. , goes back.",
-  [","] = ", repeats the last f, t, F or T, backwards.",
+  ["."] = "Dot (.) repeats the last change.",
+  [";"] = "Semicolon (;) repeats the last f, t, F or T. Comma (,) repeats it backwards.",
+  [","] = "Comma (,) repeats the last f, t, F or T, backwards.",
   ["f"] = "f jumps to the next character that you type, t to just before it.",
   ["t"] = "t jumps to just before the next character that you type.",
   ["F"] = "F jumps back to a character that you type.",

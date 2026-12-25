@@ -75,7 +75,10 @@ return {
       cursor = { 1, 0 },
       target = "This is a long line.\n",
       par = 5,
-      hints = { "A count repeats a motion: 3w moves three words. dw deletes a word, . repeats it.", "3w dw ." },
+      hints = {
+        "A count repeats a motion: 3w moves three words. dw deletes a word, and dot (.) repeats it.",
+        "3w dw .",
+      },
       solution = { "3wdw." },
       vary = function(rng)
         local word = rng.pick({ "very", "quite", "really", "rather" })
@@ -97,7 +100,7 @@ return {
       cursor = { 1, 0 },
       target = "let a = 1;\nlet b = 2;\nlet c = 3;\n",
       par = 7,
-      hints = { "Do it once with A, then repeat the change with . on the next lines.", "A ; <Esc> j . j ." },
+      hints = { "Do it once with A, then repeat the change with dot (.) on the next lines.", "A ; <Esc> j . j ." },
       solution = { "A;<Esc>j.j." },
       vary = function(rng)
         local n = rng.int(3, 5)
@@ -147,8 +150,8 @@ return {
       target = "total = a - b - c\n",
       par = 6,
       hints = {
-        "F{char} and T{char} find a character to the left. ; repeats the last f, t, F or T, and , repeats it "
-          .. "the other way. . repeats the change.",
+        "F{char} and T{char} find a character to the left. Semicolon (;) repeats the last f, t, F or T, and "
+          .. "comma (,) repeats it the other way. Dot (.) repeats the change.",
         "F + r - ; .",
       },
       solution = { "F+r-;." },
@@ -251,7 +254,7 @@ return {
       target = "The blue car and the blue bike are blue.\n",
       par = 16,
       hints = {
-        "Search with /, change the word with cw, then n goes to the next match and . repeats the change.",
+        "Search with /, change the word with cw, then n goes to the next match and dot (.) repeats the change.",
         "/ r e d <CR> c w b l u e <Esc> n . n .",
       },
       solution = { "/red<CR>cwblue<Esc>n.n." },
@@ -280,7 +283,10 @@ return {
       cursor = { 1, 0 },
       target = "- apple\n- pear\n- fig\n- plum\n",
       par = 10,
-      hints = { "I inserts at the start of the line. . repeats the whole insert.", "I - <Space> <Esc> j . j . j ." },
+      hints = {
+        "I inserts at the start of the line. Dot (.) repeats the whole insert.",
+        "I - <Space> <Esc> j . j . j .",
+      },
       solution = { "I- <Esc>j.j.j." },
       vary = function(rng)
         local list = rng.sample(words, rng.int(3, 5))
