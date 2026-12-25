@@ -596,6 +596,18 @@ T["the buffers of the user are not in the list of the exercise"] = function()
   child.cmd("bwipeout! " .. mine .. " " .. opened)
 end
 
+T["the stop closes the shells of the exercise, not the terminals of plugins"] = function()
+  child.lua("require('gab.dojo').start('basics.lines')")
+  child.cmd("split | terminal")
+  local shell = child.lua_get("vim.api.nvim_get_current_buf()")
+  local plugin = child.lua_get("vim.api.nvim_create_buf(false, true)")
+  local chan = child.lua_get("vim.api.nvim_open_term(...)", { plugin, {} })
+  child.lua("require('gab.dojo').quit()")
+  eq(child.lua_get("vim.api.nvim_buf_is_valid(...)", { shell }), false)
+  eq(child.lua_get("pcall(vim.api.nvim_chan_send, ...)", { chan, "done" }), true)
+  child.cmd("bwipeout! " .. plugin)
+end
+
 T["the explorer of the user stays in the project"] = function()
   local cwd = child.lua_get("vim.fn.getcwd()")
   child.lua("Snacks.explorer()")

@@ -863,7 +863,8 @@ function M.start(ex, opts)
   vim.api.nvim_create_autocmd("TermOpen", {
     group = group,
     callback = function(ev)
-      if M.current == s and own_tab(s) then
+      -- A terminal of nvim_open_term has no process: its plugin writes to it later, like neotest.
+      if M.current == s and own_tab(s) and pcall(vim.fn.jobpid, vim.bo[ev.buf].channel) then
         s.terms[ev.buf] = true
       end
     end,
