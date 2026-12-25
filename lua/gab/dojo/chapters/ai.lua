@@ -60,8 +60,8 @@ return {
     {
       id = "cli",
       title = "An AI CLI in a split",
-      goal = "sidekick runs AI CLIs, like Claude Code or opencode, in a terminal split. <leader>aa opens "
-        .. "and closes the CLI, <leader>as picks the CLI to run, and Ctrl+. moves the focus between "
+      goal = "sidekick runs AI CLIs, like Claude Code or opencode, in a terminal split. <leader>aa shows "
+        .. "and hides the CLI, <leader>as picks the CLI to run, and Ctrl+. moves the focus between "
         .. "the code and the CLI, in every mode.",
       keys = { "<leader>aa", "<leader>as", "<C-.>" },
       maps = { "<leader>aa", "<leader>as", "<C-.>" },
@@ -74,8 +74,9 @@ return {
     {
       id = "claude",
       title = "Claude and its sessions",
-      goal = "<leader>ac opens Claude Code directly, with the focus on it. A CLI session continues when "
-        .. "you close its window. <leader>ad detaches a session, so it does not follow this Neovim.",
+      goal = "<leader>ac opens Claude Code directly, with the focus on it. <leader>ac or <leader>aa hides "
+        .. "the window again: the CLI keeps running, and the same key shows it again. <leader>ad closes "
+        .. "the session: it stops the CLI.",
       keys = { "<leader>ac", "<leader>ad" },
       maps = { "<leader>ac", "<leader>ad" },
       help = "sidekick.nvim-sidekick.nvim-commands",
@@ -87,9 +88,9 @@ return {
     {
       id = "send",
       title = "Send code to the CLI",
-      goal = "<leader>at sends this: the function, the line or the position under the cursor. <leader>af "
-        .. "sends the file. In visual mode, <leader>av sends the selection. The CLI gets a reference to "
-        .. "the file and the lines, and you write the question.",
+      goal = "<leader>at sends a reference to the file and the cursor position, <leader>af a reference "
+        .. "to the file. In visual mode, <leader>at sends a reference to the selected lines, and "
+        .. "<leader>av sends the selected text. Then you write the question in the CLI.",
       keys = { "<leader>at", "<leader>af", "<leader>av" },
       maps = { "<leader>at", "x:<leader>at", "<leader>af", "x:<leader>av" },
       help = "sidekick.nvim-sidekick.nvim-ai-cli-integration",

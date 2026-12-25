@@ -26,13 +26,16 @@ local function flash_label(row, col)
   }
 end
 
+-- f of flash goes over lines too: with two j before "job", s is the shortest way.
 local paragraph = table.concat({
-  "Talk to the team at the start of the day,",
-  "then take the task that is at the top.",
-  "Tag it, test it, and mark the target as done.",
+  "Talk to the team, and enjoy the start of the day,",
+  "then take the major task at the top of the list.",
+  "Test it, fix it, and mark the job as done before lunch.",
+  "Write a short note, so that the team knows the state,",
+  "and go home when the clock says five.",
   "",
 }, "\n")
-local target_col = vim.split(paragraph, "\n")[3]:find("target") - 1
+local target_col = vim.split(paragraph, "\n")[3]:find("job") - 1
 
 return {
   title = "Edit",
@@ -67,12 +70,13 @@ return {
     {
       id = "arguments",
       title = "Arguments",
-      goal = "Delete the argument second, with its comma.",
+      goal = "Delete the argument third, with its comma.",
       keys = { "daa" },
       maps = { "o:a" },
+      -- The last argument: dW deletes a middle one with its comma too.
       text = "call(first, second, third)\n",
-      cursor = { 1, 12 },
-      target = "call(first, third)\n",
+      cursor = { 1, 22 },
+      target = "call(first, second)\n",
       par = 3,
       hints = { "a is an argument. aa takes the comma too." },
       solution = { "daa" },
@@ -80,63 +84,72 @@ return {
       vary = function(rng)
         local a, b, c = unpack(rng.sample(words, 3))
         return {
-          goal = ("Delete the argument %s, with its comma."):format(b),
+          goal = ("Delete the argument %s, with its comma."):format(c),
           text = ("call(%s, %s, %s)\n"):format(a, b, c),
-          cursor = { 1, #"call(" + #a + 2 },
-          target = ("call(%s, %s)\n"):format(a, c),
+          cursor = { 1, #"call(" + #a + 2 + #b + 2 + math.floor(#c / 2) },
+          target = ("call(%s, %s)\n"):format(a, b),
         }
       end,
     },
     {
       id = "next",
       title = "The next pair",
-      goal = "Change b to x without moving first.",
+      goal = 'Change "red fox" to "cat".',
       keys = { "cinb" },
       maps = { "o:i" },
-      text = "foo(a) bar(b)\n",
+      -- Two words in the pair: with one, $ and cb are shorter.
+      text = "foo(a) bar(red fox)\n",
       cursor = { 1, 4 },
-      target = "foo(a) bar(x)\n",
-      par = 6,
-      hints = { "b is any bracket. n after i or a picks the next one, l the last one.", "c i n b x <Esc>" },
-      solution = { "cinbx<Esc>" },
+      target = "foo(a) bar(cat)\n",
+      par = 8,
+      hints = { "b is any bracket. n after i or a picks the next one, l the last one.", "c i n b c a t <Esc>" },
+      solution = { "cinbcat<Esc>" },
       help = "MiniAi-builtin-textobjects",
       vary = function(rng)
         local f, g = unpack(rng.sample({ "foo", "bar", "run", "add", "get", "put" }, 2))
-        local a, b, x = unpack(rng.sample({ "a", "b", "c", "d", "n", "m", "x", "y" }, 3))
+        local a = rng.pick({ "a", "b", "c", "d", "n", "m", "x", "y" })
+        local b, c, new = unpack(rng.sample(words, 3))
         return {
-          goal = ("Change %s to %s without moving first."):format(b, x),
-          text = ("%s(%s) %s(%s)\n"):format(f, a, g, b),
+          goal = ('Change "%s %s" to "%s".'):format(b, c, new),
+          text = ("%s(%s) %s(%s %s)\n"):format(f, a, g, b, c),
           cursor = { 1, #f + 1 },
-          target = ("%s(%s) %s(%s)\n"):format(f, a, g, x),
-          solution = { ("cinb%s<Esc>"):format(x) },
+          target = ("%s(%s) %s(%s)\n"):format(f, a, g, new),
+          par = 5 + #new,
+          solution = { ("cinb%s<Esc>"):format(new) },
         }
       end,
     },
     {
       id = "word-parts",
       title = "Parts of a word",
-      goal = "Change Case to Big: camelBigWord.",
+      goal = "Change Handler to Box: getBoxName.",
       keys = { "cie" },
       maps = { "o:i" },
-      text = "camelCaseWord\n",
-      cursor = { 1, 5 },
-      target = "camelBigWord\n",
+      -- The new part is shorter by 4 letters and has none of the old ones: R and r are not shorter.
+      text = "getHandlerName\n",
+      cursor = { 1, 3 },
+      target = "getBoxName\n",
       par = 7,
-      hints = { "e is a part of a word in camelCase or snake_case.", "c i e B i g <Esc>" },
-      solution = { "cieBig<Esc>" },
+      hints = { "e is a part of a word in camelCase or snake_case.", "c i e B o x <Esc>" },
+      solution = { "cieBox<Esc>" },
       help = "MiniAi-builtin-textobjects",
       vary = function(rng)
         local function cap(w)
           return w:sub(1, 1):upper() .. w:sub(2)
         end
-        local a, b, c, new = unpack(rng.sample(words, 4))
+        local a, c = unpack(rng.sample(words, 2))
+        local old, new
+        repeat
+          old = rng.pick({ "Handler", "Counter", "Printer", "Builder", "Element", "Message" })
+          new = rng.pick({ "Box", "Key", "Map", "Tab", "Row", "Pin", "Fix", "Top" })
+        until not old:lower():find("[" .. new:lower() .. "]")
         return {
-          goal = ("Change %s to %s: %s%s%s."):format(cap(b), cap(new), a, cap(new), cap(c)),
-          text = ("%s%s%s\n"):format(a, cap(b), cap(c)),
+          goal = ("Change %s to %s: %s%s%s."):format(old, new, a, new, cap(c)),
+          text = ("%s%s%s\n"):format(a, old, cap(c)),
           cursor = { 1, #a },
-          target = ("%s%s%s\n"):format(a, cap(new), cap(c)),
+          target = ("%s%s%s\n"):format(a, new, cap(c)),
           par = 4 + #new,
-          solution = { ("cie%s<Esc>"):format(cap(new)) },
+          solution = { ("cie%s<Esc>"):format(new) },
         }
       end,
     },
@@ -144,18 +157,38 @@ return {
       id = "functions",
       title = "Whole functions",
       goal = "Delete the function drop, with its body.",
-      keys = { "daf", "dk" },
+      keys = { "daf" },
       maps = { "o:a" },
       file = "code.lua",
-      text = "local function keep()\n  return 1\nend\n\nlocal function drop()\n  return 2\nend\n",
-      cursor = { 6, 2 },
-      target = "local function keep()\n  return 1\nend\n",
-      par = 5,
+      -- No empty lines, a long body and the cursor in its middle: dap, counts and [f d]f are not shorter.
+      text = table.concat({
+        "local M = {}",
+        "function M.keep()",
+        "  return 1",
+        "end",
+        "function M.drop(list)",
+        "  local sum = 0",
+        "  for _, n in ipairs(list) do",
+        "    if n > 0 then",
+        "      sum = sum + n",
+        "    else",
+        "      sum = sum - n",
+        "    end",
+        "  end",
+        "  print(sum)",
+        "  return sum",
+        "end",
+        "return M",
+        "",
+      }, "\n"),
+      cursor = { 10, 4 },
+      target = "local M = {}\nfunction M.keep()\n  return 1\nend\nreturn M\n",
+      par = 4,
       hints = {
-        "f is a function, from treesitter. af takes all of it. Then dk deletes the empty line and the one above.",
-        "d a f d k",
+        "f is a function, from treesitter. af takes all of it. daf leaves an empty line: J joins it to the next one.",
+        "d a f J",
       },
-      solution = { "dafdk" },
+      solution = { "dafJ" },
       help = "MiniAi-builtin-textobjects",
     },
     {
@@ -167,10 +200,10 @@ return {
       text = "zebra apple\n",
       cursor = { 1, 0 },
       target = '"zebra" apple\n',
-      par = 6,
+      par = 5,
       help = "MiniSurround.add()",
-      hints = { "gsa adds a surrounding around a motion or a text object.", 'g s a i w "' },
-      solution = { 'gsaiw"' },
+      hints = { "gsa adds a surrounding around a motion or a text object: e takes the word.", 'g s a e "' },
+      solution = { 'gsae"' },
       vary = function(rng)
         local a, b = unpack(rng.sample(words, 2))
         return {
@@ -183,22 +216,23 @@ return {
     {
       id = "surround-change",
       title = "Change and delete surroundings",
-      goal = 'Make the first line "hello" and remove the parentheses on the second.',
+      goal = "Change the single quotes on line 1 to double quotes, and remove the parentheses on line 2.",
       keys = { "gsr", "gsd" },
       maps = { "gsr", "gsd" },
-      text = "'hello'\n(world)\n",
-      cursor = { 1, 1 },
-      target = '"hello"\nworld\n',
+      -- Two words between the quotes and the cursor in the middle: r and x on the ends are not shorter.
+      text = "x = 'good morning'\ny = (one + two)\n",
+      cursor = { 1, 10 },
+      target = 'x = "good morning"\ny = one + two\n',
       par = 10,
       help = "MiniSurround.replace()",
       hints = { "gsr replaces a surrounding, gsd deletes it. The cursor must be inside.", "g s r ' \" j g s d )" },
       solution = { "gsr'\"jgsd)" },
       vary = function(rng)
-        local a, b = unpack(rng.sample(words, 2))
+        local a, b, c, d = unpack(rng.sample(words, 4))
         return {
-          goal = ('Make the first line "%s" and remove the parentheses on the second.'):format(a),
-          text = ("'%s'\n(%s)\n"):format(a, b),
-          target = ('"%s"\n%s\n'):format(a, b),
+          text = ("x = '%s %s'\ny = (%s + %s)\n"):format(a, b, c, d),
+          cursor = { 1, #"x = '" + #a + 1 },
+          target = ('x = "%s %s"\ny = %s + %s\n'):format(a, b, c, d),
         }
       end,
     },
@@ -212,19 +246,19 @@ return {
       text = "bold\n",
       cursor = { 1, 0 },
       target = "<strong>bold</strong>\n",
-      par = 13,
+      par = 12,
       help = "MiniSurround-builtin-surroundings",
-      hints = { "t is a tag: gsa asks for its name.", "g s a i w t s t r o n g <CR>" },
-      solution = { "gsaiwtstrong<CR>" },
+      hints = { "t is a tag: gsa asks for its name.", "g s a e t s t r o n g <CR>" },
+      solution = { "gsaetstrong<CR>" },
       vary = function(rng)
         local word = rng.pick(words)
         local tag = rng.pick({ "strong", "em", "code", "mark" })
-        local keys = ("gsaiwt%s<CR>"):format(tag)
+        local keys = ("gsaet%s<CR>"):format(tag)
         return {
           goal = ("Make it <%s>%s</%s>."):format(tag, word, tag),
           text = word .. "\n",
           target = ("<%s>%s</%s>\n"):format(tag, word, tag),
-          par = 7 + #tag,
+          par = 6 + #tag,
           solution = { keys },
         }
       end,
@@ -279,7 +313,7 @@ return {
     {
       id = "flash",
       title = "Jump with flash",
-      goal = 'Put the cursor on the word "target", without changing the text.',
+      goal = 'Put the cursor on the word "job", without changing the text.',
       keys = { "s" },
       maps = { "s" },
       text = paragraph,
@@ -290,35 +324,36 @@ return {
           and row == 3
           and col == target_col
       end,
-      par = 4,
+      par = 3,
       hints = {
-        "s, then the first letters of the word: a label shows on each match. Press the label.",
-        "s t a, then the label",
+        "s, then the first letters of the word: a label shows on each match. Press the label. Here one letter is "
+          .. "enough.",
+        "s j, then the label",
       },
-      solution = vim.list_extend({ "sta" }, flash_label(3, target_col)),
+      solution = vim.list_extend({ "sj" }, flash_label(3, target_col)),
       help = "flash.nvim.txt",
     },
     {
       id = "challenge",
       title = "Clean up a call",
-      goal = 'Make the line: -- print("new")',
-      keys = { "gsr", "ciq", "gcc" },
-      maps = { "gsr", "gc" },
+      goal = 'Make the line: -- print("hello")',
+      keys = { "gsr", "daa", "gcc" },
+      maps = { "gsr", "o:a", "gc" },
       file = "code.lua",
-      text = "print('old')\n",
-      cursor = { 1, 7 },
-      target = '-- print("new")\n',
-      par = 15,
+      -- The text in the quotes stays: with a new one, ca' and the closing quote of mini.pairs are shorter.
+      text = "print('hello', extra)\n",
+      cursor = { 1, 8 },
+      target = '-- print("hello")\n',
+      par = 12,
       challenge = true,
-      solution = { "gsr'\"ciqnew<Esc>gcc" },
+      solution = { "gsr'\"danagcc" },
       vary = function(rng)
-        local old, new = unpack(rng.sample(words, 2))
+        local word = rng.pick(words)
+        local extra = rng.pick({ "true", "nil", "opts", "level" })
         return {
-          goal = ('Make the line: -- print("%s")'):format(new),
-          text = ("print('%s')\n"):format(old),
-          target = ('-- print("%s")\n'):format(new),
-          par = 12 + #new,
-          solution = { ("gsr'\"ciq%s<Esc>gcc"):format(new) },
+          goal = ('Make the line: -- print("%s")'):format(word),
+          text = ("print('%s', %s)\n"):format(word, extra),
+          target = ('-- print("%s")\n'):format(word),
         }
       end,
     },

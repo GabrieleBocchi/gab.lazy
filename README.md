@@ -15,7 +15,8 @@ tree-sitter CLI. These must come from the system:
 | ----------------------------------- | ------------------------------------------------- |
 | git, curl, wget, unzip, tar, gzip   | lazy.nvim and Mason downloads                     |
 | C compiler (gcc)                    | treesitter parsers                                |
-| ripgrep, fd, fzf                    | snacks picker, grug-far                           |
+| ripgrep, fd                         | snacks picker, grug-far                           |
+| fzf                                 | the LazyVim health check                          |
 | lazygit                             | `<leader>gg`                                      |
 | gh                                  | octo.nvim, PR links in gitsigns blame             |
 | Node.js and npm                     | npm Mason packages, Copilot                       |
@@ -29,7 +30,8 @@ tree-sitter CLI. These must come from the system:
 | wl-clipboard (or xclip)             | system clipboard                                  |
 | A Nerd Font                         | icons                                             |
 
-Optional: Xdebug, to debug PHP. `gh auth login`, for octo.nvim.
+Optional: Xdebug, to debug PHP. `gh auth login`, for octo.nvim. The `claude`
+or `opencode` CLI, for the AI keys under `<leader>a`.
 
 ## Install
 
@@ -49,7 +51,8 @@ them, and exits with 1 on failure. Run it again after each update of the config.
   and the plugins that LazyVim takes from releases follow tags; the others
   follow their branch.
 - Mason packages: a version, and the Renovate datasource that updates it.
-  Packages without a datasource (only `terraform-ls`) need a manual update.
+  A package without a datasource (only `terraform-ls`) installs the version
+  of the pinned registry, so it moves with the registry.
 - The Mason registry release.
 
 Renovate opens one PR a week with all the updates (see `renovate.json`).
@@ -84,7 +87,10 @@ from Yellow (basics) to Black (debug and langs).
 
 In an exercise, `<leader>h` opens a menu: hint, watch the solution, help,
 restart, dashboard and quit. The commands are `:Dojo hint`, `watch`, `help`,
-`restart` and `quit`, and `:Dojo done` ends a lesson.
+`restart` and `quit`, and `:Dojo done` ends a lesson. A hint takes a star, and the
+watched solution gets none. The exercise tab keeps its own
+registers, histories, buffer list and quickfix lists, so your work stays as it
+is.
 
 ## Tests
 

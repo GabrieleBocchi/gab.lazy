@@ -39,6 +39,33 @@ return {
       end,
     },
     {
+      id = "open-line",
+      title = "Open a line",
+      goal = 'Add the line "alpha" above the line, and "gamma" below it.',
+      keys = { "o", "O" },
+      help = "o",
+      text = "beta\n",
+      cursor = { 1, 0 },
+      target = "alpha\nbeta\ngamma\n",
+      par = 15,
+      hints = {
+        "o opens a new line below the cursor and starts insert mode there, O opens one above.",
+        "O a l p h a <Esc> j o g a m m a <Esc>",
+      },
+      solution = { "Oalpha<Esc>jogamma<Esc>" },
+      vary = function(rng)
+        local a, b, c = unpack(rng.sample(words, 3))
+        local keys = ("O%s<Esc>jo%s<Esc>"):format(a, c)
+        return {
+          goal = ('Add the line "%s" above the line, and "%s" below it.'):format(a, c),
+          text = b .. "\n",
+          target = lines({ a, b, c }),
+          par = par(keys),
+          solution = { keys },
+        }
+      end,
+    },
+    {
       id = "words",
       title = "Move by words",
       goal = 'Delete both words "very".',
@@ -92,9 +119,9 @@ return {
       text = "call(alpha, beta, gamma)\n",
       cursor = { 1, 0 },
       target = "call(gamma)\n",
-      par = 6,
-      hints = { "f{char} jumps to a character. dt{char} deletes until the character.", "f ( l d t g" },
-      solution = { "f(ldtg" },
+      par = 5,
+      hints = { "f{char} jumps to a character. dt{char} deletes until the character.", "w w d t g" },
+      solution = { "wwdtg" },
       vary = function(rng)
         local names = { "alpha", "beta", "gamma", "delta", "omega", "kappa", "sigma", "theta" }
         local a, b, c
@@ -105,9 +132,42 @@ return {
           goal = ("Delete the first two arguments: call(%s)."):format(c),
           text = ("call(%s, %s, %s)\n"):format(a, b, c),
           target = ("call(%s)\n"):format(c),
-          solution = { "f(ldt" .. c:sub(1, 1) },
+          solution = { "wwdt" .. c:sub(1, 1) },
         }
       end,
+    },
+    {
+      id = "find-back",
+      title = "Find backward and repeat",
+      goal = "Change both + to -.",
+      keys = { "F", "T", ";", "," },
+      help = ";",
+      text = "total = a + b + c\n",
+      cursor = { 1, 16 },
+      target = "total = a - b - c\n",
+      par = 6,
+      hints = {
+        "F{char} and T{char} find a character to the left. ; repeats the last f, t, F or T, and , repeats it "
+          .. "the other way. . repeats the change.",
+        "F + r - ; .",
+      },
+      solution = { "F+r-;." },
+    },
+    {
+      id = "line-rest",
+      title = "The rest of the line",
+      goal = "Delete the comment on line 1, and change line 2 to: total = 3",
+      keys = { "D", "C" },
+      help = "D",
+      text = "print(x) -- debug\ntotal = 2 * price\n",
+      cursor = { 1, 0 },
+      target = "print(x)\ntotal = 3\n",
+      par = 8,
+      hints = {
+        "D deletes from the cursor to the end of the line. C does the same and starts insert mode.",
+        "f <Space> D j w C 3 <Esc>",
+      },
+      solution = { "f DjwC3<Esc>" },
     },
     {
       id = "replace",
@@ -118,9 +178,9 @@ return {
       text = "Thr quiick brown fox.\n",
       cursor = { 1, 0 },
       target = "The quick brown fox.\n",
-      par = 7,
-      hints = { "r{char} replaces one character, x deletes one.", "2l r e f i x" },
-      solution = { "2lrefix" },
+      par = 6,
+      hints = { "r{char} replaces one character, x deletes one.", "e r e f i x" },
+      solution = { "erefix" },
     },
     {
       id = "join",
@@ -172,9 +232,10 @@ return {
       goal = "Put the lines in order, then copy the last line below itself.",
       keys = { "dd", "p", "yy", "G" },
       help = "yy",
-      text = "b\na\nc\n",
+      -- Words, not letters: o and the word typed again would be shorter than yy p.
+      text = "two\none\nthree\n",
       cursor = { 1, 0 },
-      target = "a\nb\nc\nc\n",
+      target = "one\ntwo\nthree\nthree\n",
       par = 7,
       hints = { "dd cuts a line and p puts it below. yy copies a line, G goes to the last line.", "d d p G y y p" },
       solution = { "ddpGyyp" },
@@ -246,6 +307,8 @@ return {
         local indent = (" "):rep(vim.fn.shiftwidth())
         return ("if ok then\n%sprint(1)\n%sprint(2)\nend\n"):format(indent, indent)
       end,
+      -- >j indents the two lines too: the exercise is about visual mode.
+      uses = { "V" },
       par = 5,
       hints = {
         "V selects whole lines, > indents them. The selection stays, to indent again: Esc ends it.",

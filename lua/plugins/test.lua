@@ -15,10 +15,7 @@ return {
       end
       opts.adapters["neotest-vitest"] = {}
 
-      local go = opts.adapters["neotest-golang"]
-      -- Option of neotest-golang v1 that LazyVim still sets; v2 uses dap_mode.
-      go.dap_go_enabled = nil
-      go.runner = "gotestsum"
+      opts.adapters["neotest-golang"].runner = "gotestsum"
 
       local php = opts.adapters["neotest-phpunit"]
       -- The defaults treat any folder with a .gitignore as a root, and scan vendor/.

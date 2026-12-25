@@ -162,6 +162,9 @@ T["every <leader> key of the config has an exercise or a reason to skip it"] = f
   local all = h.child()
   all.setup()
   all.lua([[require("lazy").load({ plugins = vim.tbl_keys(require("lazy.core.config").plugins) })]])
+  -- LazyVim maps the LSP keys in the buffer when a server attaches.
+  all.cmd("edit " .. h.fixtures .. "/lua/init.lua")
+  eq(h.wait(all, "#vim.lsp.get_clients({ bufnr = 0, name = 'lua_ls' }) > 0", 30000), true)
   local missing = all.lua_get("require('gab.dojo.coverage').missing()")
   all.stop()
   eq(missing, {})
@@ -175,7 +178,7 @@ T["a solved exercise saves the result and Enter opens the next one"] = function(
   eq(child.lua_get("require('gab.dojo.progress').get('basics.insert').stars"), 3)
   has(text(), "You   e a , <Esc> A ! <Esc>")
   child.type_keys("<CR>")
-  eq(h.wait(child, "require('gab.dojo').status().id == 'basics.words'"), true)
+  eq(h.wait(child, "require('gab.dojo').status().id == 'basics.open-line'"), true)
   eq(child.lua_get("require('gab.dojo').available(require('gab.dojo').get('basics.line-ends'))"), false)
   child.lua("require('gab.dojo').quit()")
 end
@@ -192,22 +195,38 @@ T["keys that which-key takes count once"] = function()
   child.lua("require('gab.dojo').quit()")
 end
 
-T["keys after an operator count once"] = function()
+T["keys that plugins read or type again count once"] = function()
   child.lua("require('gab.dojo').start('basics.insert')")
-  local keys =
-    { "y", "y", "y", "w", "y", "t", "o", "2", "y", "e", "y", "i", "w", "d", "<Esc>", "<Esc>", "g", "<Esc>", "<Esc>" }
+  -- After an operator and in Visual mode which-key reads the keys, and flash reads the char of f and t.
+  local keys = { "y", "y", "y", "w", "y", "t", "o", "2", "y", "e", "y", "i", "w", "d", "<Esc>", "<Esc>" }
+  vim.list_extend(
+    keys,
+    { "g", "<Esc>", "<Esc>", "v", "e", "2", "g", "U", "u", "q", "a", "0", "f", "o", "q", "2", "@", "a" }
+  )
+  vim.list_extend(keys, { "i", "è", "<Esc>" })
   child.type_keys(unpack(keys))
   h.wait(child, ("#require('gab.dojo.session').current.typed >= %d"):format(#keys), 3000)
   eq(child.lua_get("require('gab.dojo.session').current.typed"), keys)
   child.lua("require('gab.dojo').quit()")
 end
 
-T["a hint costs the stars"] = function()
+T["a run without the key of the exercise gets one star"] = function()
+  child.lua("require('gab.dojo').start('basics.join')")
+  child.lua("require('gab.dojo.session').current.run.uses = { 'J' }")
+  child.type_keys("~", "A", " ", "<Del>", "<Esc>")
+  eq(h.wait(child, "require('gab.dojo').status().done"), true)
+  eq(child.lua_get("require('gab.dojo').status().result.stars"), 1)
+  has(text(), "The exercise is about J: without it, one star at most.")
+  child.lua("require('gab.dojo').quit()")
+end
+
+T["a hint takes a star"] = function()
   child.lua("require('gab.dojo').start('basics.join')")
   child.lua("require('gab.dojo').hint()")
   child.type_keys("~", "J")
   eq(h.wait(child, "require('gab.dojo').status().done"), true)
-  eq(child.lua_get("require('gab.dojo').status().result.stars"), 0)
+  eq(child.lua_get("require('gab.dojo').status().result.stars"), 2)
+  has(text(), "With a hint: ★★ at most")
   child.lua("require('gab.dojo').quit()")
 end
 
@@ -231,12 +250,36 @@ T["the key hint follows the text of the run"] = function()
   child.lua("require('gab.dojo').quit()")
 end
 
+-- The keys that the result marks as extra or missing.
+local marked = [[(function()
+  local out = {}
+  for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) do
+    local hl = m[4].hl_group
+    if hl == "DojoExtra" or hl == "DojoMissing" then
+      local line = vim.api.nvim_buf_get_lines(0, m[2], m[2] + 1, false)[1]
+      table.insert(out, line:sub(m[3] + 1, m[4].end_col))
+    end
+  end
+  return out
+end)()]]
+
 T["the result shows the extra keys next to the solution"] = function()
   child.lua("require('gab.dojo').start('basics.join')")
   child.type_keys("l", "h", "~", "J")
   eq(h.wait(child, "require('gab.dojo').status().done"), true)
   has(text(), "You   l h ~ J")
   has(text(), "Par   ~ J")
+  eq(child.lua_get(marked), { "l", "h" })
+  child.lua("require('gab.dojo').quit()")
+end
+
+T["a run at par marks no key, also with other keys than the solution"] = function()
+  child.lua("require('gab.dojo').start('basics.lines')")
+  child.type_keys("j", "d", "2", "j")
+  eq(h.wait(child, "require('gab.dojo').status().done"), true)
+  has(text(), "You   j d 2 j")
+  has(text(), "Par   j 3 d d")
+  eq(child.lua_get(marked), {})
   child.lua("require('gab.dojo').quit()")
 end
 
@@ -325,7 +368,7 @@ T["the practice of the day mixes reviews and a new exercise"] = function()
   eq(child.lua_get("require('gab.dojo').status().mode"), "daily")
   local items = child.lua_get("vim.tbl_map(function(i) return i.id end, require('gab.dojo.series').current.items)")
   eq(vim.tbl_contains(items, "basics.insert"), true)
-  eq(vim.tbl_contains(items, "basics.words"), true)
+  eq(vim.tbl_contains(items, "basics.open-line"), true)
   -- Skipping every exercise ends the series, but the day is not done.
   for _ = 1, #items do
     child.cmd("Dojo next")
@@ -344,7 +387,7 @@ T["after the practice of the day, the practice takes the reviews left and the we
     progress.record("basics.words", { stars = 3, keys = 7, par = 7, time = 3 })
     progress.record("basics.join", { stars = 3, keys = 2, par = 2, time = 3 })
     progress.get("basics.join").due = 0
-    progress.record_daily()
+    progress.record_daily(require("gab.dojo.util").day())
   ]])
   child.cmd("Dojo practice")
   eq(child.lua_get("require('gab.dojo').status().mode"), "drill")
@@ -412,6 +455,19 @@ T["leaving the last result ends the daily practice"] = function()
   eq(h.wait(child, "require('gab.dojo.series').current == nil"), true)
   has(text(), "Done for today")
   eq(child.lua_get("require('gab.dojo.progress').load().daily[require('gab.dojo.util').day()]"), true)
+  child.type_keys("q")
+end
+
+T["stopping a practice early shows what is left"] = function()
+  reset()
+  child.lua("require('gab.dojo.series').begin('daily', { { id = 'basics.join' }, { id = 'basics.insert' } })")
+  eq(h.wait(child, "require('gab.dojo').status() and require('gab.dojo').status().mode == 'daily'"), true)
+  child.type_keys("~", "J")
+  eq(h.wait(child, "require('gab.dojo').status().done"), true)
+  child.type_keys("q")
+  eq(h.wait(child, "require('gab.dojo.series').current == nil"), true)
+  has(text(), "not done")
+  eq(child.lua_get("require('gab.dojo.progress').load().daily[require('gab.dojo.util').day()]"), vim.NIL)
   child.type_keys("q")
 end
 
@@ -488,6 +544,12 @@ T["an exercise gives back the quickfix list, the history and the registers"] = f
   eq(child.lua_get("#vim.fn.getqflist()"), 3)
   child.lua("require('gab.dojo').start('search.search-history')")
   eq(child.lua_get("vim.fn.histget('search', -1)"), "floor")
+  -- The entries of the user are not in the history pickers of the exercise.
+  eq(child.lua_get("vim.fn.histget('search', -4)"), "")
+  -- ShaDa saves the history of the user when Neovim quits in an exercise.
+  -- Only the autocmd of the dojo: the ones of the plugins would turn them off.
+  child.cmd("doautocmd gab_dojo_exit VimLeavePre")
+  eq(child.lua_get("vim.fn.histget('search', -1)"), "mine")
   child.lua("require('gab.dojo').quit()")
   eq(child.lua_get("vim.fn.getqflist({ nr = '$' }).nr"), 0)
   eq(child.lua_get("vim.fn.histget('search', -1)"), "mine")
@@ -512,6 +574,26 @@ T["the tab of the user keeps its own registers during an exercise"] = function()
   eq(child.lua_get("vim.fn.getreg('a')"), "dd")
   child.lua("require('gab.dojo').quit()")
   eq(child.lua_get("vim.fn.getreg('a')"), "changed")
+end
+
+T["the buffers of the user are not in the list of the exercise"] = function()
+  child.lua("vim.cmd.edit(vim.fn.tempname())")
+  local mine = child.lua_get("vim.api.nvim_get_current_buf()")
+  local listed = "vim.bo[...].buflisted"
+  child.lua("require('gab.dojo').start('basics.lines')")
+  eq(child.lua_get(listed, { mine }), false)
+  child.cmd("tabprevious")
+  eq(child.lua_get(listed, { mine }), true)
+  child.cmd("tabnext")
+  eq(child.lua_get(listed, { mine }), false)
+  -- A file of the user opened in the exercise stays in the list.
+  child.lua("vim.cmd.edit(vim.fn.tempname())")
+  local opened = child.lua_get("vim.api.nvim_get_current_buf()")
+  child.lua("require('gab.dojo').quit()")
+  eq(child.lua_get(listed, { mine }), true)
+  eq(child.lua_get(listed, { opened }), true)
+  eq(child.lua_get("#vim.fn.getbufinfo({ buflisted = 1 })"), 2)
+  child.cmd("bwipeout! " .. mine .. " " .. opened)
 end
 
 T["the explorer of the user stays in the project"] = function()
@@ -544,6 +626,18 @@ T["a saved session does not keep the sandbox"] = function()
   )
 end
 
+T["a progress file that is not valid stays for the user"] = function()
+  reset()
+  child.lua([[
+    local path = vim.fn.stdpath("state") .. "/dojo.json"
+    vim.fn.writefile({ '{"exercises": {' }, path)
+    require("gab.dojo.progress").record("basics.insert", { stars = 3, keys = 7, par = 7, time = 1 })
+  ]])
+  eq(child.lua_get("vim.fn.readfile(vim.fn.stdpath('state') .. '/dojo.json.bad')"), { '{"exercises": {' })
+  eq(child.lua_get("require('gab.dojo.progress').done('basics.insert')"), true)
+  child.lua("os.remove(vim.fn.stdpath('state') .. '/dojo.json.bad')")
+end
+
 T["a run keeps the progress that another Neovim saved"] = function()
   reset()
   child.lua([[
@@ -556,6 +650,20 @@ T["a run keeps the progress that another Neovim saved"] = function()
   ]])
   eq(child.lua_get("require('gab.dojo.progress').done('basics.words')"), true)
   eq(child.lua_get("require('gab.dojo.progress').done('basics.insert')"), true)
+end
+
+T["a :cd in the exercise does not take the tabs of the user"] = function()
+  local cwd = child.lua_get("vim.fn.getcwd()")
+  child.cmd("tabnew")
+  local tabs = child.lua_get("#vim.api.nvim_list_tabpages()")
+  child.lua("require('gab.dojo').start('basics.words')")
+  child.cmd("cd " .. child.lua_get("require('gab.dojo.session').current.dir"))
+  child.type_keys("i")
+  child.lua("require('gab.dojo').quit()")
+  eq(child.lua_get("#vim.api.nvim_list_tabpages()"), tabs)
+  eq(child.lua_get("vim.fn.getcwd(-1, -1)"), cwd)
+  eq(h.wait(child, "vim.api.nvim_get_mode().mode == 'n'"), true)
+  child.cmd("tabonly")
 end
 
 T["quitting the only tab does not stay in the sandbox"] = function()

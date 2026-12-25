@@ -6,22 +6,23 @@ repository; README.md is for people.
 
 ## Layout
 
-| Path                     | Content                                                   |
-| ------------------------ | --------------------------------------------------------- |
-| `init.lua`               | Entry point, loads `config.lazy`                          |
-| `lua/config/lazy.lua`    | lazy.nvim bootstrap, LazyVim extras (one per line), pins  |
-| `lua/config/*.lua`       | `options`, `keymaps`: loaded by LazyVim                   |
-| `lua/plugins/*.lua`      | Specs that change LazyVim, one file per area              |
-| `lua/gab/versions.lua`   | Pins: plugins, Mason packages and registry, test plugins  |
-| `lua/gab/pins.lua`       | Applies the pins: bootstrap, spec fragments, Mason, sync  |
-| `lua/plugins/pins.lua`   | Routes the Mason installs of LazyVim through `gab.pins`   |
-| `lua/gab/dojo/`          | The Dojo: exercises for the keys of this config (`:Dojo`) |
-| `lua/gab/dojo/chapters/` | One file per chapter: exercises and their solutions       |
-| `scripts/nvim`           | Neovim with this config and all its data under `.tests/`  |
-| `scripts/pin`            | Adds the missing pins and removes the unused ones         |
-| `scripts/test`           | Installs the pins, then runs the tests                    |
-| `tests/test_*.lua`       | mini.test suites                                          |
-| `tests/fixtures/`        | One small sample project per language                     |
+| Path                     | Content                                                    |
+| ------------------------ | ---------------------------------------------------------- |
+| `init.lua`               | Entry point, loads `config.lazy`                           |
+| `lua/config/lazy.lua`    | lazy.nvim bootstrap, LazyVim extras (one per line), pins   |
+| `lua/config/*.lua`       | `options`, `keymaps`: loaded by LazyVim                    |
+| `lua/plugins/*.lua`      | Specs that change LazyVim, one file per area               |
+| `lua/gab/versions.lua`   | Pins: plugins, Mason packages and registry, test plugins   |
+| `lua/gab/pins.lua`       | Applies the pins: bootstrap, spec fragments, Mason, sync   |
+| `lua/plugins/pins.lua`   | Routes the Mason installs of LazyVim through `gab.pins`    |
+| `lua/gab/dojo/`          | The Dojo: exercises for the keys of this config (`:Dojo`)  |
+| `lua/gab/dojo/chapters/` | One file per chapter: exercises and their solutions        |
+| `plugin/dojo.lua`        | The `:Dojo` command, which loads the Dojo on its first use |
+| `scripts/nvim`           | Neovim with this config and all its data under `.tests/`   |
+| `scripts/pin`            | Adds the missing pins and removes the unused ones          |
+| `scripts/test`           | Installs the pins, then runs the tests                     |
+| `tests/test_*.lua`       | mini.test suites                                           |
+| `tests/fixtures/`        | One small sample project per language                      |
 
 ## Commands
 
@@ -80,12 +81,11 @@ Never run plugins or Mason against the user's `~/.local/share/nvim`: use
 Each entry tells where the workaround is and when to remove it. Add an entry
 for each new temporary workaround. Before you change a pin, read this list.
 
-| Where                                              | Remove when                                    |
-| -------------------------------------------------- | ---------------------------------------------- |
-| `spec.md` seed in `.github/workflows/tests.yaml`   | `rpm-spec-language-server` is newer than 0.0.2 |
-| `<leader>cC` in `lua/plugins/lang.lua`             | LazyVim maps `vim.lsp.codelens.enable`         |
-| `<leader>ghu` delete in `lua/plugins/git.lua`      | LazyVim does not map `undo_stage_hunk`         |
-| `clangd_extensions.nvim` in `lua/plugins/lang.lua` | The clangd extra does not pass `inlay_hints`   |
+| Where                                            | Remove when                                    |
+| ------------------------------------------------ | ---------------------------------------------- |
+| `spec.md` seed in `.github/workflows/tests.yaml` | `rpm-spec-language-server` is newer than 0.0.2 |
+| `<leader>cC` in `lua/plugins/lang.lua`           | LazyVim maps `vim.lsp.codelens.enable`         |
+| `<leader>ghu` delete in `lua/plugins/git.lua`    | LazyVim does not map `undo_stage_hunk`         |
 
 ## Commits and pull requests
 

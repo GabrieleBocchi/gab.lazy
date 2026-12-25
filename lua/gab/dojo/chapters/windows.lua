@@ -130,7 +130,8 @@ return {
       end,
       check = function(ctx)
         local win = _G.Snacks and Snacks.zen.win
-        return win ~= nil and win:valid() and ctx.current() == "b.md"
+        -- Zen mode (<leader>uz) uses the same window, centered and narrower: only a zoom has width 0.
+        return win ~= nil and win:valid() and win.opts.width == 0 and ctx.current() == "b.md"
       end,
       par = 4,
       hints = { "Space w m zooms the window, and again zooms out. Space u Z does the same.", "<C-l> <leader> w m" },
@@ -140,7 +141,7 @@ return {
       id = "close",
       title = "Close a window",
       goal = "Close the window of b.md, and keep the other two.",
-      keys = { "<leader>wd" },
+      keys = { "<leader>wd", "<C-w>c" },
       maps = { "<leader>wd" },
       help = "CTRL-W_c",
       files = notes("a.md", "b.md", "c.md"),
@@ -154,9 +155,12 @@ return {
       check = function()
         return shape() == "row(a.md,c.md)"
       end,
-      par = 4,
-      hints = { "Space w d closes the current window. The file stays open in its buffer.", "<C-l> <leader> w d" },
-      solution = { "<C-l><leader>wd" },
+      par = 3,
+      hints = {
+        "Space w d closes the current window, like Ctrl+w c. The file stays open in its buffer.",
+        "<C-l> <C-w> c",
+      },
+      solution = { "<C-l><C-w>c" },
     },
     varied({
       id = "buffers",
@@ -169,13 +173,18 @@ return {
     }, function(rng)
       local names = { "a.md", "b.md", "c.md", "d.md" }
       local from = rng.int(2, 4)
+      -- Not three back from d.md: L would get there through the end of the list.
       local to = rng.pick(vim.tbl_filter(function(i)
-        return i ~= from
+        return i ~= from and math.abs(i - from) <= 2
       end, { 1, 2, 3, 4 }))
       local keys = to < from and ("H"):rep(from - to) or ("L"):rep(to - from)
+      -- The alternate buffer is a third one, so that Ctrl+^ is not shorter.
+      local other = vim.tbl_filter(function(i)
+        return i ~= from and i ~= to
+      end, { 1, 2, 3, 4 })[1]
       return {
         goal = ("Show %s in this window. The buffers are a.md, b.md, c.md and d.md, in this order."):format(names[to]),
-        open = { "a.md", "b.md", "c.md", "d.md", names[from] },
+        open = { "a.md", "b.md", "c.md", "d.md", names[other], names[from] },
         check = function(ctx)
           return #ctx.wins() == 1 and ctx.current() == names[to]
         end,
@@ -195,9 +204,9 @@ return {
       check = function(ctx)
         return #ctx.wins() == 1 and ctx.current() == "notes.md"
       end,
-      par = 2,
-      hints = { "Space ` and Space b b switch to the last buffer. Ctrl+^ does the same.", "<leader> `" },
-      solution = { "<leader>`" },
+      par = 1,
+      hints = { "Space ` and Space b b switch to the last buffer. Ctrl+^ does the same, with one key.", "<C-^>" },
+      solution = { "<C-^>" },
     },
     {
       id = "delete-buffer",
@@ -238,7 +247,7 @@ return {
       id = "tabs",
       title = "Tabs",
       goal = "Open a new tab, then come back to this tab. The dojo closes the new tab when you are back.",
-      keys = { "<leader><Tab><Tab>", "<leader><Tab>[", "<leader><Tab>]" },
+      keys = { "<leader><Tab><Tab>", "<leader><Tab>[", "<leader><Tab>]", "gT", "gt" },
       maps = { "<leader><Tab><Tab>", "<leader><Tab>[", "<leader><Tab>]" },
       help = "tabpage",
       files = notes("notes.md"),
@@ -250,10 +259,10 @@ return {
         end
         return #new > 0
       end,
-      par = 6,
+      par = 5,
       hints = {
         "Space Tab Tab opens a new tab. Space Tab [ and Space Tab ] go to the tab before and after; gT and gt too.",
-        "<leader> <Tab> <Tab> <leader> <Tab> [",
+        "<leader> <Tab> <Tab> g T",
       },
       solution = {
         "<leader><Tab><Tab>",
@@ -263,7 +272,7 @@ return {
             return s ~= nil and vim.api.nvim_get_current_tabpage() ~= s.tab
           end,
         },
-        "<leader><Tab>[",
+        "gT",
       },
     },
     {
@@ -287,13 +296,14 @@ return {
         ["test.lua"] = "assert(true)\n",
         ["main.lua"] = "print('main')\n",
       }),
-      open = { "notes.md", "test.lua", "main.lua" },
+      -- main.lua is the first buffer, so L goes to notes.md and test.lua without going round the end of the list.
+      open = { "main.lua", "notes.md", "test.lua", "main.lua" },
       check = function()
         return shape() == "row(main.lua,col(notes.md,test.lua))"
       end,
-      par = 7,
+      par = 6,
       challenge = true,
-      solution = { "<leader>|HH<leader>-L" },
+      solution = { "<leader>|L<leader>-L" },
     },
   },
 }

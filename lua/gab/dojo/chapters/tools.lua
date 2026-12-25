@@ -30,11 +30,23 @@ local back = waits(function()
   return vim.bo.buftype == ""
 end)
 
-local function exists(name)
-  return waits(function()
-    return vim.uv.fs_stat(vim.fn.getcwd() .. "/" .. name) ~= nil
-  end)
+-- A line that only the script writes: the explorer or :w would make the file with more keys. sh runs it,
+-- as the temporary directory can be mounted noexec.
+local build = "echo 'Build 7 is done.' > out.txt\n"
+local built = "Build 7 is done.\n"
+
+local function was_built(ctx)
+  return ctx.read("out.txt") == built
 end
+
+local wrote = waits(function()
+  local f = io.open(vim.fn.getcwd() .. "/out.txt")
+  local content = f and f:read("*a")
+  if f then
+    f:close()
+  end
+  return content == built
+end)
 
 local function picker(source)
   return _G.Snacks and Snacks.picker.get({ source = source })[1]
@@ -78,22 +90,24 @@ return {
     {
       id = "terminal",
       title = "A terminal",
-      goal = "Make the file hello.txt with touch, in a terminal. Then close the terminal with exit.",
+      goal = "Run sh build.sh in a terminal: it writes out.txt. Then hide the terminal with the same key.",
       keys = { "<C-/>", "<leader>ft", "<leader>fT" },
       maps = { "<C-/>", "t:<C-/>", "<leader>ft", "<leader>fT" },
       help = "snacks-terminal",
       text = "Open a terminal with Ctrl+/.\n",
+      files = { ["build.sh"] = build },
       cursor = { 1, 0 },
       check = function(ctx)
-        return ctx.exists("hello.txt") and vim.bo.buftype == ""
+        return was_built(ctx) and vim.bo.buftype == ""
       end,
-      par = 22,
+      par = 14,
       slow = 5,
       hints = {
-        "Ctrl+/ opens a terminal at the bottom, and hides it again. <leader>ft opens one in the project root, <leader>fT in the current directory.",
-        "<C-/> t o u c h <Space> h e l l o . t x t <CR> e x i t <CR>",
+        "Ctrl+/ opens a terminal at the bottom, and hides it again: the shell keeps running. exit ends "
+          .. "the shell. <leader>ft opens a terminal in the project root, <leader>fT in the current directory.",
+        "<C-/> s h <Space> b u i l d . s h <CR> <C-/>",
       },
-      solution = { "<C-/>", term_ready, "touch hello.txt<CR>", exists("hello.txt"), "exit<CR>" },
+      solution = { "<C-/>", term_ready, "sh build.sh<CR>", wrote, "<C-/>" },
     },
     {
       id = "view",
@@ -129,7 +143,11 @@ return {
       text = "-- The weather is nice and teh sun is out.\nlocal M = {}\n\nreturn M\n", -- codespell:ignore teh
       cursor = { 1, 0 },
       after = window({ spell = false }),
-      target = "-- The weather is nice and the sun is out.\nlocal M = {}\n\nreturn M\n",
+      -- Spell checking must be on: 5fexp fixes the word too.
+      check = function(ctx)
+        local fixed = { "-- The weather is nice and the sun is out.", "local M = {}", "", "return M" }
+        return vim.wo.spell and vim.deep_equal(ctx.lines(), fixed)
+      end,
       par = 8,
       hints = {
         "<leader>us toggles spell checking. ]s jumps to the next wrong word, [s to the one before.",
@@ -149,8 +167,10 @@ return {
       file = "notes.lua",
       text = long,
       cursor = { 1, 0 },
+      -- <leader>uZ opens the same window, with the full width.
       check = function()
-        return Snacks.zen.win ~= nil and Snacks.zen.win:valid()
+        local win = Snacks.zen.win
+        return win ~= nil and win:valid() and win.opts.width ~= 0
       end,
       par = 3,
       hints = {
@@ -161,26 +181,32 @@ return {
     {
       id = "notifications",
       title = "Old messages",
-      goal = "A message showed up and went away. Find it in the notification history, then leave the prompt with Esc.",
+      goal = "Three messages showed up and went away. Find the one about the coffee in the notification "
+        .. "history, then leave the prompt with Esc.",
       keys = { "<leader>n", "<leader>un" },
       maps = { "<leader>n", "<leader>un" },
       help = "Snacks.notifier.show_history()",
       text = "Where did the message go?\n",
       cursor = { 1, 0 },
+      -- The newest message is not the one to find. The notifications of the user are in the list too, so
+      -- the query is the start of a word that plugins do not use.
       setup = function()
-        vim.notify("The build is done.", vim.log.levels.INFO, { title = "Dojo" })
+        for _, msg in ipairs({ "Coffee is ready.", "Tests passed.", "Lint found nothing." }) do
+          vim.notify(msg, vim.log.levels.INFO, { title = "Dojo" })
+        end
       end,
       check = function()
         local p = picker("notifications")
         local item = p and p:current()
-        return item ~= nil and (item.text or ""):find("build is done", 1, true) ~= nil
+        return item ~= nil and (item.text or ""):find("Coffee is ready", 1, true) ~= nil
       end,
-      par = 8,
+      par = 6,
       hints = {
-        "<leader>n lists the old notifications. Type a word of the message: the preview shows all of it. Esc leaves the prompt.",
-        "<leader>un hides the notifications on the screen.",
+        "<leader>n lists the old notifications, the newest first. Type a part of the message: the preview "
+          .. "shows all of it. Esc leaves the prompt. <leader>un hides the notifications on the screen.",
+        "<leader> n c o f <Esc>",
       },
-      solution = { "<leader>n", opened("notifications"), "build", shows("notifications", "build"), "<Esc>" },
+      solution = { "<leader>n", opened("notifications"), "cof", shows("notifications", "Coffee"), "<Esc>" },
     },
     {
       id = "undo",
@@ -202,15 +228,18 @@ return {
         vim.cmd("let &undolevels = &undolevels")
       end,
       target = "dessert: pie\n",
-      par = 7,
+      -- g- goes back to pie too: the exercise is about the list.
+      uses = { "<leader>su" },
+      par = 5,
       hints = {
-        "<leader>su lists every state of the text, also the ones on other branches. Type a word of the change to find it, then Enter.",
-        "g- and g+ move back and forward in time through every state.",
+        "<leader>su lists every state of the text, also the ones on other branches. Type a part of the "
+          .. "change to find it, then Enter. g- and g+ also move back and forward in time, one state at a time.",
+        "<leader> s u p <CR>",
       },
       solution = {
         "<leader>su",
         opened("undo"),
-        "pie",
+        "p",
         shows("undo", "pie"),
         "<CR>",
       },
@@ -251,12 +280,15 @@ return {
       check = function()
         return vim.endswith(vim.api.nvim_buf_get_name(0), "/lua/config/lazy.lua")
       end,
-      par = 12,
+      par = 6,
       hints = {
-        "<leader>fc finds a file of your config, from anywhere. <leader>fr lists recent files, <leader>fR only the ones here.",
-        "<leader>fn starts a new file, and <leader>fp switches to another project.",
+        "<leader>fc finds a file of your config, from anywhere: zy is enough for lazy.lua. <leader>fr lists "
+          .. "recent files, <leader>fR only the ones here. <leader>fn starts a new file, and <leader>fp "
+          .. "switches to another project.",
+        "<leader> f c z y <CR>",
       },
-      solution = { "<leader>fc", opened("files"), "lazy.lua", shows("files", "config/lazy%.lua"), "<CR>" },
+      -- No other file of the config has a z before a y.
+      solution = { "<leader>fc", opened("files"), "zy", shows("files", "config/lazy%.lua"), "<CR>" },
     },
     {
       id = "inspect",
@@ -301,92 +333,114 @@ return {
     },
     {
       id = "toggles",
-      title = "More toggles",
+      title = "Toggles for code",
       goal = "These toggles change the whole editor, so try them outside the dojo, twice each: "
         .. "<leader>ud diagnostics, <leader>uf auto format, <leader>uF auto format of the buffer, "
-        .. "<leader>ug indent guides, <leader>ub dark background, <leader>up auto pairs, <leader>uA tab line, "
-        .. "<leader>uS smooth scroll, <leader>ua animations, <leader>uD dimming, <leader>uT treesitter "
-        .. "highlight, <leader>uc conceal, <leader>uG git signs.",
-      keys = {
-        "<leader>ud",
-        "<leader>uf",
-        "<leader>uF",
-        "<leader>ug",
-        "<leader>ub",
-        "<leader>up",
-        "<leader>uA",
-        "<leader>uS",
-        "<leader>ua",
-        "<leader>uD",
-        "<leader>uT",
-        "<leader>uc",
-        "<leader>uG",
-      },
-      maps = { "<leader>ud", "<leader>uf", "<leader>ug" },
+        .. "<leader>up auto pairs, <leader>uT treesitter highlight.",
+      keys = { "<leader>ud", "<leader>uf", "<leader>uF", "<leader>up", "<leader>uT" },
+      maps = { "<leader>ud", "<leader>uf", "<leader>uT" },
+      help = "snacks-toggle",
+      lesson = true,
+      par = 0,
+    },
+    {
+      id = "toggles-screen",
+      title = "Toggles for the screen",
+      goal = "Try these outside the dojo too, twice each: <leader>ug indent guides, <leader>uc conceal, "
+        .. "<leader>uG git signs, <leader>uA tab line.",
+      keys = { "<leader>ug", "<leader>uc", "<leader>uG", "<leader>uA" },
+      maps = { "<leader>ug", "<leader>uc", "<leader>uA" },
+      help = "snacks-toggle",
+      lesson = true,
+      par = 0,
+    },
+    {
+      id = "toggles-motion",
+      title = "Toggles for color and motion",
+      goal = "Also outside the dojo, twice each: <leader>ub dark background, <leader>uD dimming, "
+        .. "<leader>uS smooth scroll, <leader>ua animations.",
+      keys = { "<leader>ub", "<leader>uD", "<leader>uS", "<leader>ua" },
+      maps = { "<leader>ub", "<leader>uD", "<leader>uS", "<leader>ua" },
       help = "snacks-toggle",
       lesson = true,
       par = 0,
     },
     {
       id = "more",
-      title = "Sessions and more",
-      goal = "Try these in a real project. Sessions: <leader>qs restores the session of this directory, "
-        .. "<leader>ql the last one, <leader>qS lists them, <leader>qd does not save this one, "
-        .. "<leader>qq quits. Scratch notes: <leader>. toggles one, <leader>S lists them. "
-        .. "Look up: <leader>? keys of the buffer, <leader>K the keywordprg of the word, "
-        .. "<leader>sC commands, <leader>sH highlights, <leader>sa autocmds, <leader>sM man pages, "
-        .. "<leader>sp plugin specs, <leader>si icons to insert, <leader>sz chezmoi files. "
-        .. "Look and news: <leader>uC changes the colorscheme, <leader>ur redraws the screen, <leader>L shows "
-        .. "the LazyVim changelog, <leader>snh <leader>sna <leader>snl <leader>snt show the Noice messages, "
-        .. "<leader>snd dismisses them.",
-      keys = {
-        "<leader>qs",
-        "<leader>ql",
-        "<leader>qS",
-        "<leader>qd",
-        "<leader>qq",
-        "<leader>.",
-        "<leader>S",
-        "<leader>?",
-        "<leader>K",
-        "<leader>sC",
-        "<leader>sH",
-        "<leader>sa",
-        "<leader>sM",
-        "<leader>sp",
-        "<leader>si",
-        "<leader>sz",
-        "<leader>uC",
-        "<leader>ur",
-        "<leader>L",
-        "<leader>snh",
-        "<leader>sna",
-        "<leader>snl",
-        "<leader>snt",
-        "<leader>snd",
-      },
-      maps = { "<leader>qs", "<leader>.", "<leader>K", "<leader>sC" },
+      title = "Sessions",
+      goal = "Try these in a real project. <leader>qs restores the session of this directory, <leader>ql "
+        .. "the last session, <leader>qS lists the sessions, <leader>qd does not save this one, "
+        .. "<leader>qq quits.",
+      keys = { "<leader>qs", "<leader>ql", "<leader>qS", "<leader>qd", "<leader>qq" },
+      maps = { "<leader>qs", "<leader>qq" },
+      help = "persistence.nvim-persistence-usage",
+      lesson = true,
+      par = 0,
+    },
+    {
+      id = "notes",
+      title = "Scratch notes and help",
+      goal = "<leader>. opens a scratch note and hides it again, <leader>S lists the notes. <leader>? shows "
+        .. "the keys of the buffer, <leader>K runs the keywordprg on the word under the cursor.",
+      keys = { "<leader>.", "<leader>S", "<leader>?", "<leader>K" },
+      maps = { "<leader>.", "<leader>S", "<leader>K" },
       help = "snacks-scratch",
+      lesson = true,
+      par = 0,
+    },
+    {
+      id = "look-up",
+      title = "Look up Neovim",
+      goal = "Pickers for Neovim itself: <leader>sC commands, <leader>sH highlight groups, <leader>sa "
+        .. "autocmds, <leader>sM man pages.",
+      keys = { "<leader>sC", "<leader>sH", "<leader>sa", "<leader>sM" },
+      maps = { "<leader>sC", "<leader>sH", "<leader>sa", "<leader>sM" },
+      help = "snacks.nvim-picker-sources-commands",
+      lesson = true,
+      par = 0,
+    },
+    {
+      id = "look-up-more",
+      title = "Plugins, icons and colors",
+      goal = "<leader>sp searches the plugin specs, <leader>si inserts an icon, <leader>sz opens a file of "
+        .. "chezmoi. <leader>uC changes the colorscheme, <leader>ur redraws the screen, <leader>L shows "
+        .. "the LazyVim changelog.",
+      keys = { "<leader>sp", "<leader>si", "<leader>sz", "<leader>uC", "<leader>ur", "<leader>L" },
+      maps = { "<leader>sp", "<leader>si", "<leader>uC", "<leader>L" },
+      help = "snacks.nvim-picker-sources-lazy",
+      lesson = true,
+      par = 0,
+    },
+    {
+      id = "messages",
+      title = "Noice messages",
+      goal = "Noice shows the messages of Neovim. <leader>snh lists the history of messages, <leader>sna all "
+        .. "the messages, <leader>snl the last one, <leader>snt the messages in a picker. <leader>snd "
+        .. "dismisses the messages on the screen.",
+      keys = { "<leader>snh", "<leader>sna", "<leader>snl", "<leader>snt", "<leader>snd" },
+      maps = { "<leader>snh", "<leader>snd" },
+      help = "noice.nvim-noice-(nice,-noise,-notice)-usage",
       lesson = true,
       par = 0,
     },
     {
       id = "challenge",
       title = "Terminal and view",
-      goal = "Make the file done.txt in a terminal and close the terminal. Then turn on line wrap.",
+      goal = "Run sh build.sh in a terminal and hide the terminal. Then turn on line wrap.",
       keys = { "<C-/>", "<leader>uw" },
       maps = { "<C-/>", "<leader>uw" },
       file = "notes.lua",
       text = long,
+      files = { ["build.sh"] = build },
       cursor = { 1, 0 },
       after = window({ wrap = false }),
       check = function(ctx)
-        return ctx.exists("done.txt") and vim.bo.buftype == "" and vim.wo.wrap
+        return was_built(ctx) and vim.bo.buftype == "" and vim.wo.wrap
       end,
-      par = 24,
+      par = 17,
       slow = 5,
       challenge = true,
-      solution = { "<C-/>", term_ready, "touch done.txt<CR>", exists("done.txt"), "exit<CR>", back, "<leader>uw" },
+      solution = { "<C-/>", term_ready, "sh build.sh<CR>", wrote, "<C-/>", back, "<leader>uw" },
     },
   },
 }

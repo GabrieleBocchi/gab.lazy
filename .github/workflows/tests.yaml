@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run of the push before.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   # renovate: datasource=github-releases depName=neovim/neovim
   NVIM_VERSION: "v0.13.0"
@@ -58,13 +63,13 @@ jobs:
           curl -fsSL -o .tests/cache/rpm/spec.md \
             "https://raw.githubusercontent.com/rpm-software-management/rpm/rpm-6.0.1-release/docs/manual/spec.md"
 
-      # Plugins, Mason packages and parsers depend only on the pins and on the Neovim version. An
-      # older cache is a good start: scripts/test syncs it to the pins.
+      # Plugins, Mason packages and parsers depend on the pins, on the specs that add parsers and on
+      # the Neovim version. An older cache is a good start: scripts/test syncs it to the pins.
       - name: Cache plugins, Mason packages and parsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tests/data
-          key: nvim-${{ env.NVIM_VERSION }}-${{ hashFiles('lua/gab/versions.lua') }}
+          key: nvim-${{ env.NVIM_VERSION }}-${{ hashFiles('lua/gab/versions.lua', 'lua/config/lazy.lua', 'lua/plugins/*.lua') }}
           restore-keys: nvim-${{ env.NVIM_VERSION }}-
 
       # The runner has no terminal, and the health check of the terminal reads its terminfo.

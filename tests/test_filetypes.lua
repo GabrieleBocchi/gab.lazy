@@ -26,6 +26,7 @@ local cases = {
   { "just/justfile", "just", { "just" } },
   { "compose/compose.yaml", "yaml.docker-compose", { "docker_compose_language_service", "yamlls" } },
   { "typst/main.typ", "typst", { "tinymist" } },
+  { "sql/query.sql", "sql", {} },
 }
 
 local no_parser = { spec = true, systemd = true }
@@ -97,7 +98,7 @@ end
 T["LSP filetype lists miss no upstream filetype"] = function()
   child.lua([[require("lazy").load({ plugins = { "nvim-lspconfig" } })]])
   eq(
-    child.lua_get([[vim.iter({ "clangd", "vtsls" }):fold({}, function(acc, server)
+    child.lua_get([[vim.iter({ "clangd", "vtsls", "yamlls" }):fold({}, function(acc, server)
       local file = vim.iter(vim.api.nvim_get_runtime_file("lsp/" .. server .. ".lua", true)):find(function(f)
         return f:find("/nvim%-lspconfig/")
       end)
@@ -278,8 +279,8 @@ end
 T["Copilot attaches to code but not to secret files"] = function()
   child.cmd("edit " .. h.fixtures .. "/python/main.py")
   eq(h.wait(child, "#vim.lsp.get_clients({ bufnr = 0, name = 'copilot' }) > 0", 30000), true)
+  -- root_dir runs in the FileType event, and only on_dir would start the server later.
   child.cmd("edit " .. h.fixtures .. "/python/.env")
-  vim.wait(3000)
   eq(child.lua_get("#vim.lsp.get_clients({ bufnr = 0, name = 'copilot' })"), 0)
 end
 

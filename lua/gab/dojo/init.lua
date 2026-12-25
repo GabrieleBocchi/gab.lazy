@@ -8,6 +8,7 @@ local M = {}
 ---@field keys string[] the keys that the exercise teaches; `:Dojo keys` and the coverage test read them
 ---@field maps? string[] the keys from the config that the exercise needs ("mode:lhs", default n); the tests check that they exist
 ---@field par integer the keys of the best solution
+---@field uses? (string|string[])[] keys that a run must type, each a key or a list of choices: one star at most without them
 ---@field hints? string[] first the idea, then the keys
 ---@field solution gab.dojo.Step[]
 ---@field help? string a :help tag about the keys of the exercise
@@ -407,9 +408,9 @@ function M.menu()
     add("Mark the lesson as done", session.complete)
   elseif s.mode ~= "exam" and not s.ex.challenge then
     if s.hints < #(s.run.hints or {}) then
-      add("Show a hint (no stars)", M.hint)
+      add(("Show a hint (%s at most)"):format(s.hints == 0 and "two stars" or "one star"), M.hint)
     end
-    add("Watch the solution", session.watch)
+    add("Watch the solution (no stars)", session.watch)
   end
   if s.ex.help then
     add("Read the help: " .. s.ex.help, M.help)

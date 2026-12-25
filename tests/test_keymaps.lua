@@ -20,7 +20,8 @@ end
 T["Alt+Backspace deletes a word in the projects picker"] = function()
   local cwd = child.fn.getcwd()
   child.lua("Snacks.picker.projects()")
-  h.wait(child, "#Snacks.picker.get({ source = 'projects' }) > 0")
+  -- The picker exists before its input has the focus.
+  h.wait(child, "#Snacks.picker.get({ source = 'projects' }) > 0 and vim.fn.mode() == 'i'")
   child.type_keys("one two", "<M-BS>")
   eq(child.lua_get("Snacks.picker.get({ source = 'projects' })[1].input:get()"), "one ")
   eq(child.fn.getcwd(), cwd)

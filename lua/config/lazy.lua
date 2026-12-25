@@ -32,7 +32,6 @@ require("lazy").setup({
     { import = "lazyvim.plugins.extras.lang.rust" },
     { import = "lazyvim.plugins.extras.lang.sql" },
     { import = "lazyvim.plugins.extras.lang.terraform" },
-    { import = "lazyvim.plugins.extras.lang.toml" },
     { import = "lazyvim.plugins.extras.lang.typescript" },
     { import = "lazyvim.plugins.extras.lang.typst" },
     { import = "lazyvim.plugins.extras.lang.vue" },
@@ -46,6 +45,7 @@ require("lazy").setup({
   -- Renovate updates the pins.
   checker = { enabled = false },
   change_detection = { notify = false },
+  -- No plugin needs luarocks.
   rocks = { enabled = false },
   performance = {
     rtp = {

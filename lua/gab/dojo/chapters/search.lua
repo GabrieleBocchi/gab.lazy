@@ -27,14 +27,17 @@ local project = {
     "return M",
     "",
   }, "\n"),
+  -- The TODO comes first: grep and todo pickers list the lines of a file in order, so the first result
+  -- of this file is never the definition of apply_discount or the FIX comment.
   ["src/payments.lua"] = table.concat({
     "local M = {}",
     "",
-    "-- FIX: the rate is hard coded",
+    "-- TODO: apply_discount must round the result",
     "function M.apply_discount(total, rate)",
     "  return total * (1 - rate)",
     "end",
     "",
+    "-- FIX: the rate is hard coded",
     "function M.charge(order)",
     "  return M.apply_discount(old_total(order), 0.1)",
     "end",
@@ -143,6 +146,16 @@ local function nowhere(ctx, files, text)
   return true
 end
 
+-- Every Lua file has color in place of colour, and nothing else changed: removing every u is no fix.
+local function recolored(ctx)
+  for _, rel in ipairs(lua_files) do
+    if ctx.read(rel) ~= project[rel]:gsub("colour", "color") then
+      return false
+    end
+  end
+  return ctx.read("README.md") == project["README.md"]
+end
+
 local function at(ctx, rel, text)
   return ctx.current() == rel and ctx.line():find(text, 1, true) ~= nil
 end
@@ -161,8 +174,8 @@ local function star(word, new)
     text = text,
     target = text:gsub("print%(" .. word .. "%)", "print(" .. new .. ")"),
     cursor = { 1, 6 },
-    solution = { "#ciw" .. new .. "<Esc>" },
-    par = count("#ciw" .. new .. "<Esc>"),
+    solution = { "#cw" .. new .. "<Esc>" },
+    par = count("#cw" .. new .. "<Esc>"),
   }
 end
 
@@ -175,11 +188,14 @@ local settings = {
   "retries",
   "colour",
   "language",
-  "theme",
-  "region",
+  "width",
+  "zone",
   "currency",
   "backup",
 }
+
+-- A letter that only this setting has: the picker shows one line, whatever the order of the lines.
+local unique = { width = "w", zone = "z", currency = "y", backup = "b" }
 
 local function lines_exercise(key, order)
   local text, row = {}, nil
@@ -193,15 +209,15 @@ local function lines_exercise(key, order)
     goal = ("Jump to the line that sets %s."):format(key),
     text = table.concat(text, "\n"),
     file = "settings.conf",
-    solution = { "<leader>sb", opened("lines"), key, shows("lines", key .. " ="), "<CR>" },
-    par = count("<leader>sb", key, "<CR>"),
+    solution = { "<leader>sb", opened("lines"), unique[key], shows("lines", key .. " ="), "<CR>" },
+    par = count("<leader>sb", unique[key], "<CR>"),
     check = function(ctx)
       return ctx.cursor()[1] == row
     end,
   }
 end
 
--- The session takes the entries out of the history again when the exercise stops.
+-- The exercise has a history of its own: the session gives back the one of the user when it stops.
 local function history(name, entries)
   for _, entry in ipairs(entries) do
     vim.fn.histadd(name, entry)
@@ -213,22 +229,58 @@ local function review_list(ctx)
     title = "Review",
     items = {
       { filename = ctx.path("src/orders.lua"), lnum = 4, text = "create takes a customer" },
-      { filename = ctx.path("src/payments.lua"), lnum = 3, text = "the rate is hard coded" },
+      { filename = ctx.path("src/payments.lua"), lnum = 8, text = "the rate is hard coded" },
       { filename = ctx.path("src/report.lua"), lnum = 6, text = "the result is printed" },
     },
   })
 end
 
+-- The entry about the rate is the fourth of six: ]q, ]Q and the quickfix window need as many keys as the
+-- picker. No single letter puts it first in the picker, also with the random letters of the path.
+local function long_review_list(ctx)
+  local items = {}
+  for _, entry in ipairs({
+    { "src/orders.lua", 4, "create takes a customer" },
+    { "src/orders.lua", 8, "checkout returns the order" },
+    { "src/payments.lua", 4, "a test is missing" },
+    { "src/payments.lua", 8, "the rate is hard coded in the charge" },
+    { "src/report.lua", 3, "the header is missing" },
+    { "src/report.lua", 6, "the result is printed" },
+  }) do
+    items[#items + 1] = { filename = ctx.path(entry[1]), lnum = entry[2], text = entry[3] }
+  end
+  vim.fn.setqflist({}, " ", { title = "Review", items = items })
+end
+
+-- The TODO above the cursor is 10 lines away and on line 11: a count, G or / needs more keys than [t.
 local todo_text = table.concat({
   "local M = {}",
   "",
-  "-- TODO: check the input",
   "function M.parse(s)",
-  "  return s",
+  "  local words = {}",
+  '  for word in s:gmatch("%S+") do',
+  "    words[#words + 1] = word",
+  "  end",
+  "  return words",
   "end",
   "",
   "-- TODO: remove this function",
-  "function M.old() end",
+  "function M.old(s)",
+  "  return s",
+  "end",
+  "",
+  "function M.join(words)",
+  '  return table.concat(words, " ")',
+  "end",
+  "",
+  "function M.count(s)",
+  "  return #M.parse(s)",
+  "end",
+  "",
+  "-- TODO: check the input",
+  "function M.check(s)",
+  '  return s ~= ""',
+  "end",
   "",
   "return M",
   "",
@@ -245,7 +297,11 @@ local phone = table.concat({
 
 local unsorted = "pear\napple\nfig\napple\nkiwi\nfig\n"
 
-local grug_keys = "colour<Esc><Tab>icolor<Esc><localleader>r"
+-- Only colour has "lou" in the Lua files: co(lou)r becomes co(lo)r.
+local grug_keys = "lou<Esc><Tab>ilo<Esc><localleader>r"
+
+-- The keys that open the todo comments: the FIX line also has a letter that a grep finds faster.
+local todo_pickers = { "<leader>st", "<leader>sT", "<leader>xt", "<leader>xT" }
 
 return {
   title = "Search",
@@ -259,7 +315,7 @@ return {
       file = "count.lua",
       hints = {
         "* searches the word under the cursor forward, # backward. Both wrap around the end of the file.",
-        "# c i w s u m <Esc>",
+        "# c w s u m <Esc>",
       },
       vary = function(rng)
         return star(rng.pick({ "count", "amount", "value" }), rng.pick({ "n", "acc", "result" }))
@@ -271,6 +327,8 @@ return {
       goal = "Go to the line where apply_discount is defined. Search for the word under the cursor.",
       keys = { "<leader>sw", "<leader>sW" },
       maps = { "<leader>sw" },
+      -- gd goes there too: the exercise is about the grep.
+      uses = { { "<leader>sw", "<leader>sW" } },
       help = "snacks.nvim-picker-sources-grep_word",
       files = project,
       git = true,
@@ -279,12 +337,14 @@ return {
       check = function(ctx)
         return at(ctx, "src/payments.lua", "function M.apply_discount")
       end,
-      par = 8,
+      par = 5,
       hints = {
-        "Space s w greps the word under the cursor in the project. Type to filter the results.",
-        "<Space> s w f u n c <CR>",
+        "Space s w greps the word under the cursor in the project. Type to filter the results: "
+          .. "one letter can be enough.",
+        "<Space> s w f <CR>",
       },
-      solution = { "<leader>sw", opened("grep_word"), "func", shows("grep_word", "function"), "<CR>" },
+      -- Only the definition has an f.
+      solution = { "<leader>sw", opened("grep_word"), "f", shows("grep_word", "function"), "<CR>" },
     },
     vim.tbl_extend("force", {
       id = "lines",
@@ -293,14 +353,17 @@ return {
       maps = { "<leader>sb" },
       help = "snacks.nvim-picker-sources-lines",
       cursor = { 1, 0 },
+      -- A count with G or a / search goes there too: the exercise is about the picker.
+      uses = { "<leader>sb" },
       hints = {
-        "Space s b searches the lines of this file, as you type. Enter jumps to the line.",
-        "<Space> s b t i m e o u t <CR>",
+        "Space s b searches the lines of this file, as you type. One letter that only that line has "
+          .. "is enough. Enter jumps to the line.",
+        "<Space> s b w <CR>",
       },
       vary = function(rng)
-        return lines_exercise(rng.pick({ "port", "retries", "currency", "backup" }), rng.shuffle(settings))
+        return lines_exercise(rng.pick({ "width", "zone", "currency", "backup" }), rng.shuffle(settings))
       end,
-    }, lines_exercise("timeout", settings)),
+    }, lines_exercise("width", settings)),
     {
       id = "cdo",
       slow = 3,
@@ -315,15 +378,17 @@ return {
       check = function(ctx)
         return nowhere(ctx, lua_files, "old_total") and (ctx.read("src/orders.lua") or ""):find("grand_total") ~= nil
       end,
-      par = count("<leader>sg", "old_total", "<C-q>", ":cdo s/old_total/grand_total/ | update<CR>"),
+      par = count("<leader>/", "d_", "<C-q>", ":cdo s/old/grand/|w<CR>"),
       hints = {
-        "Grep with Space s g, send the results to the quickfix list with Ctrl+q, then :cdo runs a command on each line.",
-        ":cdo s/old_total/grand_total/ | update",
+        "Grep with Space / or Space s g, send the results to the quickfix list with Ctrl+q, then :cdo runs a "
+          .. "command on each entry. :s changes the first match of the line, and | w saves the file.",
+        "<Space> / d _ <C-q> : c d o <Space> s / o l d / g r a n d / | w <CR>",
       },
+      -- Only the lines with old_total have "d_", and their first "old" is in old_total.
       solution = {
-        "<leader>sg",
+        "<leader>/",
         opened("grep"),
-        "old_total",
+        "d_",
         results("grep", 3),
         "<C-q>",
         {
@@ -332,7 +397,7 @@ return {
             return #session.context(session.current).quickfix() == 3
           end,
         },
-        ":cdo s/old_total/grand_total/ | update<CR>",
+        ":cdo s/old/grand/|w<CR>",
       },
     },
     {
@@ -346,27 +411,30 @@ return {
       git = true,
       open = { "src/orders.lua" },
       check = function(ctx)
-        return nowhere(ctx, lua_files, "colour") and (ctx.read("README.md") or ""):find("colour") ~= nil
+        return recolored(ctx)
       end,
       par = count("<leader>sr", grug_keys),
       hints = {
-        "Space s r opens grug-far, with a filter for the type of this file. Tab goes to the next field, \\ r replaces.",
-        "<Space> s r c o l o u r <Esc> <Tab> i c o l o r <Esc> \\ r",
+        "Space s r opens grug-far, with a filter for the type of this file. Tab goes to the next field, \\ r "
+          .. "replaces. A part of the word is enough when only that word has it.",
+        "<Space> s r l o u <Esc> <Tab> i l o <Esc> \\ r",
       },
       solution = {
         "<leader>sr",
         grug_input,
-        "colour",
-        grug_found("colour", 3),
-        "<Esc><Tab>icolor<Esc>",
-        grug_found("color", 3),
+        "lou",
+        grug_found("lou", 3),
+        "<Esc><Tab>ilo<Esc>",
+        -- The diff of each result shows the new line.
+        grug_found("color", 2),
         "<localleader>r",
       },
     },
     {
       id = "resume",
       title = "Resume a search",
-      goal = "Search TODO with Space /, and open one of the two files. Then press Space s R: the picker comes back with its text and its results. Open the other file.",
+      goal = "Search TODO with Space /, and open one of the files. Then press Space s R: the picker comes back "
+        .. "with its text and its results. Open another file.",
       keys = { "<leader>sR" },
       maps = { "<leader>sR" },
       help = "snacks.nvim-picker-sources-resume",
@@ -400,6 +468,9 @@ return {
       check = function(ctx)
         return at(ctx, "src/orders.lua", "function M.checkout")
       end,
+      -- A count with G or the mark itself goes there too: the exercise is about the list.
+      uses = { "<leader>sm" },
+      -- The global marks of the user are in the list too: a short query can rank one of them first.
       par = count("<leader>sm", "checkout", "<CR>"),
       hints = {
         "Space s m lists the marks with the text of their lines. Type a part of the line.",
@@ -423,7 +494,8 @@ return {
       end,
       par = 5,
       hints = {
-        "Space x q opens and closes the quickfix list. ]q goes to the next entry, ]Q to the last.",
+        "Space x q opens and closes the quickfix list. ]q and [q go to the next and the previous entry, "
+          .. "]Q and [Q to the last and the first.",
         "<Space> x q ] Q",
       },
       solution = { "<leader>xq", "]Q" },
@@ -438,30 +510,31 @@ return {
       files = project,
       git = true,
       open = { "README.md" },
-      setup = review_list,
+      setup = long_review_list,
       check = function(ctx)
-        return ctx.current() == "src/payments.lua" and ctx.cursor()[1] == 3
+        return ctx.current() == "src/payments.lua" and ctx.cursor()[1] == 8
       end,
-      par = 8,
+      par = count("<leader>sq", "ra", "<CR>"),
       hints = {
-        "Space s q searches the quickfix list in a picker. Space x Q shows it in Trouble.",
-        "<Space> s q r a t e <CR>",
+        "Space s q searches the quickfix list in a picker: type a part of the entry. Space x Q shows the "
+          .. "list in Trouble.",
+        "<Space> s q r a <CR>",
       },
-      solution = { "<leader>sq", opened("qflist"), "rate", shows("qflist", "payments"), "<CR>" },
+      solution = { "<leader>sq", opened("qflist"), "ra", shows("qflist", "rate is hard"), "<CR>" },
     },
     {
       id = "todo",
       title = "Next todo comment",
-      goal = "Go to the second TODO comment and delete its line.",
+      goal = "Go to the TODO comment above the cursor and delete its line.",
       keys = { "]t", "[t" },
-      maps = { "]t" },
+      maps = { "]t", "[t" },
       text = todo_text,
       file = "parse.lua",
-      cursor = { 1, 0 },
+      cursor = { 21, 2 },
       target = todo_text:gsub("%-%- TODO: remove this function\n", ""),
-      par = 6,
-      hints = { "]t goes to the next TODO, FIX or NOTE comment, [t to the one before.", "] t ] t d d" },
-      solution = { "]t]tdd" },
+      par = 4,
+      hints = { "]t goes to the next TODO, FIX or NOTE comment, [t to the one before.", "[ t d d" },
+      solution = { "[tdd" },
     },
     {
       id = "todo-picker",
@@ -476,12 +549,15 @@ return {
       check = function(ctx)
         return at(ctx, "src/payments.lua", "FIX:")
       end,
-      par = 7,
+      -- Space / X greps the only capital X: the exercise is about the todo comments.
+      uses = { todo_pickers },
+      par = count("<leader>st", "F", "<CR>"),
       hints = {
-        "Space s t lists the TODO, FIX and NOTE comments of the project, Space s T only TODO and FIX. Space x t shows them in Trouble.",
-        "<Space> s t F I X <CR>",
+        "Space s t lists the TODO, FIX and NOTE comments of the project, Space s T only TODO and FIX. "
+          .. "Space x t shows them in Trouble. A capital letter matches only capitals.",
+        "<Space> s t F <CR>",
       },
-      solution = { "<leader>st", opened("todo_comments"), "FIX", shows("todo_comments", "payments"), "<CR>" },
+      solution = { "<leader>st", opened("todo_comments"), "F", shows("todo_comments", "FIX"), "<CR>" },
     },
     {
       id = "command-history",
@@ -492,20 +568,22 @@ return {
       help = "cmdline-history",
       text = unsorted,
       file = "fruit.txt",
-      setup = function()
+      -- After the session empties the history for the exercise.
+      after = function()
         history("cmd", { "sort u", "set number", "echo 'hello'" })
       end,
       target = "apple\nfig\nkiwi\npear\n",
-      par = 8,
+      par = 5,
       hints = {
-        "Space : searches the command history. Enter puts the command on the command line: Enter again runs it.",
-        "<Space> : s o r t <CR> <CR>",
+        "Space : searches the command history. Enter puts the command on the command line: Enter again "
+          .. "runs it. A letter at the start of a word ranks first.",
+        "<Space> : u <CR> <CR>",
       },
       solution = {
         "<leader>:",
         opened("command_history"),
-        "sort",
-        shows("command_history", "sort"),
+        "u",
+        shows("command_history", "sort u"),
         "<CR>",
         cmdline,
         "<CR>",
@@ -521,22 +599,26 @@ return {
       text = phone,
       file = "contacts.txt",
       cursor = { 1, 0 },
-      setup = function()
+      -- After the session empties the history for the exercise.
+      after = function()
         history("search", { [[\v\d{3}-\d{4}]], "room", "floor" })
       end,
       check = function(ctx)
         local row, col = unpack(ctx.cursor())
         return row == 4 and col == 12
       end,
-      par = 8,
+      -- f5 or a / search goes there too: the exercise is about the history.
+      uses = { "<leader>s/" },
+      par = count("<leader>s/", "{", "<CR><CR>"),
       hints = {
-        "Space s / searches the search history. Enter puts the pattern on the command line: Enter again searches.",
-        "<Space> s / d { 3 <CR> <CR>",
+        "Space s / searches the search history. Enter puts the pattern on the command line: Enter again "
+          .. "searches. Only the pattern of the phone number has a {.",
+        "<Space> s / { <CR> <CR>",
       },
       solution = {
         "<leader>s/",
         opened("search_history"),
-        "d{3",
+        "{",
         shows("search_history", "d{3"),
         "<CR>",
         cmdline,
@@ -565,18 +647,19 @@ return {
       git = true,
       open = { "src/orders.lua" },
       check = function(ctx)
-        return nowhere(ctx, lua_files, "colour") and at(ctx, "src/payments.lua", "FIX:")
+        return recolored(ctx) and at(ctx, "src/payments.lua", "FIX:")
       end,
-      par = count("<leader>sr", grug_keys, "<leader>st", "FIX", "<CR>"),
+      uses = { todo_pickers },
+      par = count("<leader>sr", grug_keys, "<leader>st", "F", "<CR>"),
       slow = 5,
       challenge = true,
       solution = {
         "<leader>sr",
         grug_input,
-        "colour",
-        grug_found("colour", 3),
-        "<Esc><Tab>icolor<Esc>",
-        grug_found("color", 3),
+        "lou",
+        grug_found("lou", 3),
+        "<Esc><Tab>ilo<Esc>",
+        grug_found("color", 2),
         "<localleader>r",
         {
           timeout = 15000,
@@ -595,8 +678,8 @@ return {
         },
         "<leader>st",
         opened("todo_comments"),
-        "FIX",
-        shows("todo_comments", "payments"),
+        "F",
+        shows("todo_comments", "FIX"),
         "<CR>",
       },
     },

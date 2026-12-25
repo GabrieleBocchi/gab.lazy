@@ -13,6 +13,7 @@ local M = {}
 ---@field limit? number seconds
 ---@field timer? uv.uv_timer_t ends the exam at the deadline
 ---@field start integer
+---@field day string the day of the start: a practice of the day can end after midnight
 ---@field ended? "done"|"timeout"
 ---@field stop? integer uv.now() when the last item ended
 ---@field record? number seconds, the best time of the exam before this one
@@ -57,6 +58,7 @@ function M.begin(kind, items, opts)
     chapter = opts.chapter,
     limit = opts.limit,
     start = vim.uv.now(),
+    day = require("gab.dojo.util").day(),
   }
   if opts.limit then
     local s = M.current
@@ -150,7 +152,7 @@ local function record(s, ended)
     s.record = (progress.exam(s.chapter.id) or {}).best
     progress.record_exam(s.chapter.id, M.passed(s), time)
   elseif s.kind == "daily" and ended == "done" and M.complete(s) then
-    progress.record_daily()
+    progress.record_daily(s.day)
   end
   return time
 end

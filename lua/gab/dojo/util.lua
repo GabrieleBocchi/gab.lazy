@@ -56,7 +56,7 @@ function M.split(keys)
   local out, i = {}, 1
   while i <= #keys do
     local special = keys:match("^<[^<>%s]+>", i)
-    local token = special or keys:sub(i, i)
+    local token = special or keys:match("^[%z\1-\127\194-\244][\128-\191]*", i) or keys:sub(i, i)
     out[#out + 1] = token
     i = i + #token
   end

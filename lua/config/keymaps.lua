@@ -6,16 +6,7 @@ for _, lhs in ipairs({ "gra", "gri", "grn", "grr", "grt", "grx" }) do
   pcall(vim.keymap.del, "n", lhs)
 end
 
--- The dojo loads only on its first use.
-vim.api.nvim_create_user_command("Dojo", function(opts)
-  require("gab.dojo").command(opts)
-end, {
-  nargs = "*",
-  desc = "Dojo: exercises for this config",
-  complete = function(...)
-    return require("gab.dojo").complete(...)
-  end,
-})
+-- The dojo loads only on its first use. plugin/dojo.lua defines :Dojo.
 vim.keymap.set("n", "<leader>h", function()
   require("gab.dojo").menu()
 end, { desc = "Dojo" })

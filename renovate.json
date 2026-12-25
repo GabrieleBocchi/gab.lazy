@@ -57,6 +57,7 @@
       "description": "Update plugins and Mason packages together once a week, so the tests check them as one set",
       "matchFileNames": ["lua/gab/versions.lua"],
       "groupName": "neovim pins",
+      "separateMajorMinor": false,
       "schedule": ["* 0-3 * * 1"]
     }
   ]

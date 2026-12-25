@@ -21,14 +21,21 @@ function M.norm(keys)
   return table.concat(out)
 end
 
+-- The global keys and the ones of the current buffer, like the LSP keys that LazyVim maps on attach.
 ---@param modes string[]
 ---@return { mode: string, lhs: string, desc: string }[]
 function M.keymaps(modes)
   local out, seen = {}, {}
   for _, mode in ipairs(modes) do
-    for _, m in ipairs(vim.api.nvim_get_keymap(mode)) do
+    for _, m in ipairs(vim.list_extend(vim.api.nvim_buf_get_keymap(0, mode), vim.api.nvim_get_keymap(mode))) do
       local desc = m.desc
-      if desc and desc ~= "" and not desc:find("^%+") and desc ~= "which_key_ignore" and not m.lhs:find("^<Plug>") then
+      local skip = not desc
+        or desc == ""
+        or desc:find("^%+")
+        or desc == "which_key_ignore"
+        or desc:find("^which%-key%-trigger")
+        or m.lhs:find("^<Plug>")
+      if not skip then
         local lhs = M.norm(m.lhs)
         local id = mode .. lhs
         if not seen[id] then
