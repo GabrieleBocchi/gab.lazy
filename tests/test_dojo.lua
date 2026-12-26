@@ -723,9 +723,9 @@ T["every solution"] = MiniTest.new_set({ parametrize = runs })
 T["every solution"]["reaches the goal within par"] = function(id, seed)
   local ex = dojo.get(id)
   -- Only the errors of this case: one failure must not fail the cases after it.
-  local before = #h.errors(child)
+  local seen = h.mark(child)
   local function new_errors()
-    return vim.list_slice(h.errors(child), before + 1)
+    return h.errors(child, seen)
   end
   child.lua("require('gab.dojo').start(...)", { id, { seed = seed } })
   if ex.lesson then
@@ -739,16 +739,34 @@ T["every solution"]["reaches the goal within par"] = function(id, seed)
   eq(child.lua_get("require('gab.dojo').status().done"), false)
   local status = solve_current(30000 + (ex.slow or 0) * 1000)
   if not (status and status ~= vim.NIL and status.done) then
-    error("not done: " .. vim.inspect(child.lua_get([[{
-      play = _G.dojo_play,
-      messages = vim.fn.execute("messages"),
-      file = vim.api.nvim_buf_get_name(0),
-      lines = vim.api.nvim_buf_get_lines(0, 0, -1, false),
-      pickers = vim.tbl_map(function(p)
-        local item = p:current()
-        return { source = p.opts.source, cwd = p:cwd(), count = p:count(), current = item and item.file }
-      end, Snacks.picker.get()),
-    }]])))
+    error("not done: " .. vim.inspect(child.lua_get(
+      [[(function(seen)
+        return {
+          play = _G.dojo_play,
+          messages = vim.fn.execute("messages"),
+          notifications = vim.iter(Snacks.notifier.get_history())
+            :filter(function(n)
+              return not vim.list_contains(seen, n.id)
+            end)
+            :map(function(n)
+              return n.level .. ": " .. n.msg
+            end)
+            :totable(),
+          dap = package.loaded.dap and vim.tbl_map(function(d)
+            local f = d.current_frame
+            return { stopped = d.stopped_thread_id, frame = f and (f.name .. ":" .. f.line) }
+          end, vim.tbl_values(require("dap").sessions())),
+          neotest = package.loaded.neotest and { pcall(require("neotest").state.adapter_ids) },
+          file = vim.api.nvim_buf_get_name(0),
+          lines = vim.api.nvim_buf_get_lines(0, 0, -1, false),
+          pickers = vim.tbl_map(function(p)
+            local item = p:current()
+            return { source = p.opts.source, cwd = p:cwd(), count = p:count(), current = item and item.file }
+          end, Snacks.picker.get()),
+        }
+      end)(...)]],
+      { seen }
+    )))
   end
   local par = child.lua_get("require('gab.dojo.session').current.run.par")
   if status.keys > par then
