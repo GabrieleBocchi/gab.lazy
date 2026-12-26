@@ -1041,6 +1041,7 @@ end
 -- The servers of the sandbox would stay behind when it is deleted: the ones with their root there, and
 -- the ones without a root that only served its files.
 local function stop_clients(dir)
+  local clients = {}
   for _, client in ipairs(vim.lsp.get_clients()) do
     local own = client.root_dir and within(dir, client.root_dir)
     if not client.root_dir and next(client.attached_buffers) then
@@ -1050,13 +1051,25 @@ local function stop_clients(dir)
       end
     end
     if own then
-      -- A request sent after the shutdown fails with "session is shut down", so detach first.
-      for buf in pairs(client.attached_buffers) do
-        pcall(vim.lsp.buf_detach_client, buf, client.id)
-      end
-      -- A busy server, like lua_ls on its first scan, answers the shutdown late: the sandbox goes anyway.
-      client:stop(1000)
+      clients[#clients + 1] = client
     end
+  end
+  -- A request that is open when its buffer detaches fails, and gopls answers it with an error that
+  -- Neovim shows. Closing the tab can send one, like for the inlay hints.
+  vim.wait(500, function()
+    return vim.iter(clients):all(function(client)
+      return vim.iter(pairs(client.requests)):all(function(_, request)
+        return request.type ~= "pending"
+      end)
+    end)
+  end, 10)
+  for _, client in ipairs(clients) do
+    -- A request sent after the shutdown fails with "session is shut down", so detach first.
+    for buf in pairs(client.attached_buffers) do
+      pcall(vim.lsp.buf_detach_client, buf, client.id)
+    end
+    -- A busy server, like lua_ls on its first scan, answers the shutdown late: the sandbox goes anyway.
+    client:stop(1000)
   end
 end
 
@@ -1170,7 +1183,10 @@ function M.stop()
     -- A server can start after the stop: it finds its root with an asynchronous call.
     stop_clients(s.dir)
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.startswith(vim.api.nvim_buf_get_name(buf), s.dir .. "/") and vim.fn.bufwinid(buf) == -1 then
+      -- Only files: a plugin can name a buffer of its own in the sandbox, like the output panel of
+      -- neotest, and write to it later.
+      local file = vim.bo[buf].buftype == "" and vim.startswith(vim.api.nvim_buf_get_name(buf), s.dir .. "/")
+      if file and vim.fn.bufwinid(buf) == -1 then
         pcall(vim.api.nvim_buf_delete, buf, { force = true })
       end
     end

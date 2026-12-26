@@ -5,8 +5,9 @@ local M = {}
 -- that closes it before then makes the filter fail.
 ---@param picker snacks.Picker
 function M.settled(picker)
-  local filter = picker.input.filter
-  return not picker:is_active() and (picker.opts.live and filter.search or filter.pattern) == picker.input:get()
+  -- The search of the finder, or the pattern of the matcher, takes the prompt only when the filter runs.
+  local found = picker.opts.live and (picker.finder.filter or {}).search or picker.matcher.pattern
+  return not picker:is_active() and found == vim.trim(picker.input:get())
 end
 
 ---@class gab.dojo.Rng

@@ -26,13 +26,33 @@ function M.wait(child, expr, timeout)
   return value
 end
 
-function M.errors(child)
+-- Empties the messages, and returns the notifications so far: M.errors with it leaves them out.
+-- A notification can change after this, like the one where noice puts a new message.
+function M.mark(child)
+  child.cmd("messages clear")
+  return child.lua_get([[vim.tbl_map(function(n)
+    return n.id
+  end, _G.Snacks and Snacks.notifier and Snacks.notifier.get_history() or {})]])
+end
+
+---@param seen? (integer|string)[] the result of M.mark
+function M.errors(child, seen)
   local errors = vim.tbl_filter(function(line)
     return line:find("E%d+:") or line:find("[Ee]rror")
   end, vim.split(child.cmd_capture("messages"), "\n"))
-  local notified = child.lua_get([[vim.tbl_map(function(n) return n.msg end, vim.tbl_filter(function(n)
-    return n.level == "error"
-  end, _G.Snacks and Snacks.notifier and Snacks.notifier.get_history() or {}))]])
+  local notified = child.lua_get(
+    [[(function(seen)
+      return vim.iter(_G.Snacks and Snacks.notifier and Snacks.notifier.get_history() or {})
+        :filter(function(n)
+          return n.level == "error" and not vim.list_contains(seen, n.id)
+        end)
+        :map(function(n)
+          return n.msg
+        end)
+        :totable()
+    end)(...)]],
+    { seen or {} }
+  )
   -- The test environment has no Copilot credentials.
   return vim.tbl_filter(function(msg)
     return not msg:find("You are not signed into GitHub", 1, true)

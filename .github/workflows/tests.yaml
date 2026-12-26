@@ -38,7 +38,7 @@ jobs:
       - name: Install Neovim
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/nvim.tar.gz \
+          curl -fsSL --retry 3 -o /tmp/nvim.tar.gz \
             "https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}/nvim-linux-x86_64.tar.gz"
           sudo tar -xzf /tmp/nvim.tar.gz -C /opt
           echo "/opt/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
@@ -50,17 +50,17 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fd-find fzf python3-rpm ripgrep
-          curl -fsSL -o /tmp/lazygit.tar.gz \
+          curl -fsSL --retry 3 -o /tmp/lazygit.tar.gz \
             "https://github.com/jesseduffield/lazygit/releases/download/${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION#v}_linux_x86_64.tar.gz"
           sudo tar -xzf /tmp/lazygit.tar.gz -C /usr/local/bin lazygit
-          curl -fsSL -o /tmp/terraform.zip \
+          curl -fsSL --retry 3 -o /tmp/terraform.zip \
             "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION#v}/terraform_${TERRAFORM_VERSION#v}_linux_amd64.zip"
           sudo unzip -o -q /tmp/terraform.zip terraform -d /usr/local/bin
           rustup component add rust-analyzer
           # rpm-spec-language-server 0.0.2 reads spec.md from the rpm package, else from rpm master, where
           # it is now a stub that crashes the server. Fixed upstream after 0.0.2: remove on the next release.
           mkdir -p .tests/cache/rpm
-          curl -fsSL -o .tests/cache/rpm/spec.md \
+          curl -fsSL --retry 3 -o .tests/cache/rpm/spec.md \
             "https://raw.githubusercontent.com/rpm-software-management/rpm/rpm-6.0.1-release/docs/manual/spec.md"
 
       # Plugins, Mason packages and parsers depend on the pins, on the specs that add parsers and on
