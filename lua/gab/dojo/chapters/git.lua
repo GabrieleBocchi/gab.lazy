@@ -130,6 +130,18 @@ local function shows(source, pattern)
   }
 end
 
+-- Waits until the refresh after a stage ends. Esc before that hits a bug of Snacks:
+-- https://github.com/folke/snacks.nvim/issues/3018
+local function staged(source)
+  return {
+    wait = function()
+      local p = picker(source)
+      local item = p and require("gab.dojo.util").settled(p) and p:current()
+      return item and item.status and item.status:match("^%u") ~= nil
+    end,
+  }
+end
+
 local function git_out(...)
   return vim.fn.system(vim.list_extend({ "git" }, { ... }))
 end
@@ -353,7 +365,14 @@ return {
         "<leader>gs lists the changed files. Tab stages or unstages the file under the cursor, Esc closes the picker. Ctrl+j and Ctrl+k move in the list.",
         "<leader>gd lists every changed hunk instead, with the same keys.",
       },
-      solution = { "<leader>gs", opened("git_status"), shows("git_status", "notes"), "<Tab><Esc>" },
+      solution = {
+        "<leader>gs",
+        opened("git_status"),
+        shows("git_status", "notes"),
+        "<Tab>",
+        staged("git_status"),
+        "<Esc>",
+      },
     }),
     ex({
       id = "history",
